@@ -2,7 +2,7 @@
 
 Self-hosted invoice and quote generator for solo freelancers. MIT licensed — run it on your machine, keep your data.
 
-**Current release:** v0.2.0
+**Current release:** v0.2.1
 
 ## Features
 
@@ -120,8 +120,9 @@ docker compose up -d --build
 cd backend
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
+# Set JWT_SECRET in .env — openssl rand -hex 32
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -263,7 +264,7 @@ git remote add origin git@github.com:YOUR_USER/invoicer.git
 
 - **About** → Description: *Self-hosted invoices & quotes for freelancers*
 - **Topics:** `invoicing`, `freelance`, `self-hosted`, `fastapi`, `nextjs`, `invoice-generator`
-- **Releases** → Publish **v0.2.0** from the existing tag with short release notes
+- **Releases** → Publish **v0.2.1** from the existing tag with short release notes
 - Enable **Issues** if you want bug reports
 
 ### 5. Verify the one-liner

@@ -22,6 +22,8 @@ All notable changes to this project are documented here.
 - Onboarding banner hydration, invoice status sync after send, password-reset rollback
 - Client due-date validation, settings tax rate empty → 0, delete-dialog double-submit guard
 - Test suite: rate-limit bucket reset between tests
+- Production-safe forgot-password errors; version strings aligned to 0.2.1
+- Install script `.env` includes `COOKIE_SAMESITE`; Next.js turbopack root warning
 
 ## [0.2.0] — 2026
 

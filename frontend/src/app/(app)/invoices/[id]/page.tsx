@@ -159,6 +159,7 @@ export default function InvoiceDetailPage() {
         confirmLabel={deleting ? "Deleting…" : "Delete"}
         variant="danger"
         onConfirm={async () => {
+          if (deleting) return;
           setDeleting(true);
           try {
             await api.deleteInvoice(invoice.id);

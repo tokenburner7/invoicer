@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import public_error_message, settings
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import User
@@ -93,7 +93,9 @@ def forgot_password(
     try:
         request_password_reset(db, payload.email)
     except ValueError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        msg = str(exc)
+        detail = msg if "SMTP is not configured" in msg else public_error_message(msg)
+        raise HTTPException(status_code=503, detail=detail) from exc
     return {"message": "If that email exists, a reset link has been sent."}
 
 

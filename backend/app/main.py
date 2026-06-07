@@ -20,7 +20,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Invoicer API",
-    version="0.2.0",
+    version="0.2.1",
     lifespan=lifespan,
     docs_url=None if settings.production else "/docs",
     redoc_url=None if settings.production else "/redoc",

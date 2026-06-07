@@ -17,9 +17,9 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      await api.forgotPassword(email);
+      const result = await api.forgotPassword(email);
       setSent(true);
-      toast.success("Check your email for a reset link");
+      toast.success(result.message);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Request failed");
     } finally {

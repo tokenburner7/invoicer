@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Paper } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { safeAppPath } from "@/lib/redirect";
 
@@ -77,7 +78,7 @@ export default function LoginPage() {
       <Link href="/" className="inline-block pt-6 text-sm font-semibold text-ink">
         invoicer
       </Link>
-      <Suspense>
+      <Suspense fallback={<Skeleton className="mx-auto mt-16 h-80 max-w-md" />}>
         <LoginForm />
       </Suspense>
     </div>

@@ -86,6 +86,7 @@ APP_URL=${APP_URL}
 CORS_ORIGINS=${CORS_ORIGINS}
 PRODUCTION=false
 COOKIE_SECURE=false
+COOKIE_SAMESITE=lax
 JWT_EXPIRE_MINUTES=10080
 
 # Optional SMTP (invoice email + password reset)
