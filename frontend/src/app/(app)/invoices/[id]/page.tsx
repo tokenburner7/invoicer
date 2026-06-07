@@ -5,9 +5,11 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { InvoiceForm } from "@/components/InvoiceForm";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
+import { Textarea } from "@/components/ui/Textarea";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import type { BusinessProfile, Client, Invoice } from "@/lib/types";
@@ -57,7 +59,7 @@ export default function InvoiceDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl space-y-4 px-6 py-10">
+      <div className="mx-auto max-w-5xl space-y-4 px-6 py-10">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-96 w-full" />
       </div>
@@ -66,7 +68,7 @@ export default function InvoiceDetailPage() {
 
   if (!invoice || !profile) {
     return (
-      <div className="mx-auto max-w-6xl px-6 py-10 text-center">
+      <div className="mx-auto max-w-5xl px-6 py-10 text-center">
         <p className="text-ink-muted">{error || "Document not found."}</p>
         <Link href="/invoices" className="mt-4 inline-block text-sm text-ink hover:underline">
           Back to invoices
@@ -76,60 +78,60 @@ export default function InvoiceDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link href="/invoices" className="text-sm text-ink-muted hover:text-ink">
-            ← Invoices
-          </Link>
-          <h1 className="mt-2 font-mono text-2xl tabular-nums tracking-tight">
-            {invoice.number}
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="secondary"
-            disabled={duplicating}
-            onClick={async () => {
-              setDuplicating(true);
-              try {
-                const copy = await api.duplicateInvoice(invoice.id);
-                toast.success("Document duplicated");
-                router.push(`/invoices/${copy.id}`);
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Failed to duplicate");
-              } finally {
-                setDuplicating(false);
-              }
-            }}
-          >
-            {duplicating ? "Duplicating…" : "Duplicate"}
-          </Button>
-          <Button variant="secondary" onClick={() => setShowSend(true)}>
-            Send email
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={downloading}
-            onClick={async () => {
-              setDownloading(true);
-              try {
-                await api.downloadPdf(invoice.id, `${invoice.number}.pdf`);
-                toast.success("PDF downloaded");
-              } catch {
-                toast.error("Failed to download PDF");
-              } finally {
-                setDownloading(false);
-              }
-            }}
-          >
-            {downloading ? "Preparing…" : "Download PDF"}
-          </Button>
-          <Button variant="secondary" onClick={() => setShowDelete(true)}>
-            Delete
-          </Button>
-        </div>
-      </div>
+    <div className="mx-auto max-w-5xl px-6 py-10">
+      <PageHeader
+        back={{ href: "/invoices", label: "Invoices" }}
+        monoTitle={invoice.number}
+        subtitle={invoice.document_type.charAt(0).toUpperCase() + invoice.document_type.slice(1)}
+        toolbar={
+          <>
+            <Button
+              disabled={downloading}
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  await api.downloadPdf(invoice.id, `${invoice.number}.pdf`);
+                  toast.success("PDF downloaded");
+                } catch {
+                  toast.error("Failed to download PDF");
+                } finally {
+                  setDownloading(false);
+                }
+              }}
+            >
+              {downloading ? "Preparing…" : "Download PDF"}
+            </Button>
+            <Button variant="secondary" onClick={() => setShowSend(true)}>
+              Send email
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={duplicating}
+              onClick={async () => {
+                setDuplicating(true);
+                try {
+                  const copy = await api.duplicateInvoice(invoice.id);
+                  toast.success("Document duplicated");
+                  router.push(`/invoices/${copy.id}`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to duplicate");
+                } finally {
+                  setDuplicating(false);
+                }
+              }}
+            >
+              {duplicating ? "Duplicating…" : "Duplicate"}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setShowDelete(true)}
+              className="text-sm text-red-600 hover:underline"
+            >
+              Delete
+            </button>
+          </>
+        }
+      />
 
       <InvoiceForm
         clients={clients}
@@ -165,67 +167,59 @@ export default function InvoiceDetailPage() {
         confirmDisabled={deleting}
       />
 
-      {showSend && (
-        <dialog
-          open
-          className="fixed inset-0 z-50 m-auto w-full max-w-md rounded-[var(--radius)] border border-border-subtle bg-paper p-6 shadow-xl backdrop:bg-black/20"
-          onClose={() => setShowSend(false)}
-        >
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Send by email</h2>
-          <p className="mt-2 text-sm text-ink-muted">
-            Requires SMTP in your server environment. Attaches the PDF and marks drafts as sent.
-          </p>
-          <form
-            className="mt-6 space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setSending(true);
-              try {
-                const result = await api.sendInvoice(invoice.id, {
-                  to_email: sendEmail || undefined,
-                  message: sendMessage || undefined,
-                });
-                toast.success(result.message);
-                if (invoice.status === "draft") {
-                  setInvoice({ ...invoice, status: "sent" });
-                }
-                setShowSend(false);
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Failed to send");
-              } finally {
-                setSending(false);
+      <Dialog
+        open={showSend}
+        title="Send by email"
+        description="Requires SMTP on your server. Attaches the PDF and marks drafts as sent."
+        onCancel={() => setShowSend(false)}
+      >
+        <form
+          className="mt-6 space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSending(true);
+            try {
+              const result = await api.sendInvoice(invoice.id, {
+                to_email: sendEmail || undefined,
+                message: sendMessage || undefined,
+              });
+              toast.success(result.message);
+              if (invoice.status === "draft") {
+                setInvoice({ ...invoice, status: "sent" });
               }
-            }}
-          >
-            <Input
-              label="Recipient email"
-              type="email"
-              value={sendEmail}
-              onChange={(e) => setSendEmail(e.target.value)}
-              required
-              placeholder="client@example.com"
-            />
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink">Message (optional)</span>
-              <textarea
-                value={sendMessage}
-                onChange={(e) => setSendMessage(e.target.value)}
-                rows={4}
-                className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2 placeholder:text-ink-faint"
-                placeholder="Add a note for your client…"
-              />
-            </label>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setShowSend(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={sending}>
-                {sending ? "Sending…" : "Send"}
-              </Button>
-            </div>
-          </form>
-        </dialog>
-      )}
+              setShowSend(false);
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : "Failed to send");
+            } finally {
+              setSending(false);
+            }
+          }}
+        >
+          <Input
+            label="Recipient email"
+            type="email"
+            value={sendEmail}
+            onChange={(e) => setSendEmail(e.target.value)}
+            required
+            placeholder="client@example.com"
+          />
+          <Textarea
+            label="Message (optional)"
+            value={sendMessage}
+            onChange={(e) => setSendMessage(e.target.value)}
+            rows={4}
+            placeholder="Add a note for your client…"
+          />
+          <div className="flex justify-end gap-3 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setShowSend(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={sending}>
+              {sending ? "Sending…" : "Send"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

@@ -25,11 +25,8 @@ export default function LandingPage() {
         <p className="mx-auto mt-6 max-w-lg text-lg text-ink-muted">
           Invoices and quotes for solo freelancers. Self-hosted, MIT licensed, no limits.
         </p>
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+        <div className="mt-10">
           <Button href="/signup">Create your first invoice</Button>
-          <Button href="/login" variant="secondary">
-            Sign in
-          </Button>
         </div>
       </main>
     </div>

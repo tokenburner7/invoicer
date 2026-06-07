@@ -16,7 +16,7 @@ export function Nav() {
 
   return (
     <header className="border-b border-border-subtle bg-paper/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+      <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
         <Link
           href="/invoices"
           className="text-[15px] font-semibold tracking-tight text-ink"

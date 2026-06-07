@@ -16,6 +16,8 @@ import { DocumentPreview } from "./DocumentPreview";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Paper } from "./ui/Card";
+import { Select } from "./ui/Select";
+import { Textarea } from "./ui/Textarea";
 
 const emptyLine = (): LineItem => ({ description: "", quantity: 1, unit_price: 0 });
 
@@ -153,21 +155,18 @@ export function InvoiceForm({
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink">Client</span>
-              <select
-                value={clientId}
-                onChange={(e) => setClientId(Number(e.target.value))}
-                className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2"
-                required
-              >
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label="Client"
+              value={clientId}
+              onChange={(e) => setClientId(Number(e.target.value))}
+              required
+            >
+              {clients.map((client) => (
+                <option key={client.id} value={client.id}>
+                  {client.name}
+                </option>
+              ))}
+            </Select>
             <Input
               label="Issue date"
               type="date"
@@ -194,18 +193,15 @@ export function InvoiceForm({
               onChange={(e) => setTaxRate(e.target.value)}
             />
             {initial && (
-              <label className="block text-sm">
-                <span className="mb-1.5 block font-medium text-ink">Status</span>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as DocumentStatus)}
-                  className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2"
-                >
-                  <option value="draft">Draft</option>
-                  <option value="sent">Sent</option>
-                  <option value="paid">Paid</option>
-                </select>
-              </label>
+              <Select
+                label="Status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as DocumentStatus)}
+              >
+                <option value="draft">Draft</option>
+                <option value="sent">Sent</option>
+                <option value="paid">Paid</option>
+              </Select>
             )}
           </div>
 
@@ -223,11 +219,11 @@ export function InvoiceForm({
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1">
               {lineItems.map((item, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-12 items-center gap-2 border-b border-border-subtle/60 py-2"
+                  className="grid grid-cols-12 items-center gap-2 py-3"
                 >
                   <input
                     placeholder="Description"
@@ -256,7 +252,7 @@ export function InvoiceForm({
                     type="button"
                     aria-label={`Remove line item ${index + 1}`}
                     onClick={() => setLineItems((items) => items.filter((_, i) => i !== index))}
-                    className="col-span-1 text-ink-faint hover:text-red-600 disabled:opacity-30"
+                    className="col-span-1 rounded-[var(--radius-sm)] px-1 py-2 text-ink-muted hover:bg-surface hover:text-red-600 disabled:opacity-30"
                     disabled={lineItems.length === 1}
                   >
                     ×
@@ -267,16 +263,13 @@ export function InvoiceForm({
           </div>
 
           <div className="mt-8">
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink">Notes</span>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={3}
-                placeholder="Payment terms, bank details..."
-                className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2 placeholder:text-ink-faint"
-              />
-            </label>
+            <Textarea
+              label="Notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              placeholder="Payment terms, bank details..."
+            />
           </div>
 
           <div className="mt-8 flex items-center justify-between border-t border-border-subtle pt-6">

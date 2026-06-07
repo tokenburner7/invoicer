@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { GroupedList, GroupedListItem } from "@/components/GroupedList";
 import { EmptyState } from "@/components/EmptyState";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
+import { Paper } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Textarea } from "@/components/ui/Textarea";
 import { api } from "@/lib/api";
 import type { Client } from "@/lib/types";
 
@@ -18,6 +20,7 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [form, setForm] = useState(emptyClient);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
@@ -33,6 +36,29 @@ export default function ClientsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  function openAddForm() {
+    setEditingId(null);
+    setForm(emptyClient);
+    setFormOpen(true);
+  }
+
+  function openEditForm(client: Client) {
+    setEditingId(client.id);
+    setForm({
+      name: client.name,
+      email: client.email,
+      address: client.address,
+      notes: client.notes,
+    });
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setEditingId(null);
+    setForm(emptyClient);
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -44,8 +70,7 @@ export default function ClientsPage() {
         await api.createClient(form);
         toast.success("Client added");
       }
-      setForm(emptyClient);
-      setEditingId(null);
+      closeForm();
       await loadClients();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");
@@ -68,109 +93,102 @@ export default function ClientsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
-      <PageHeader title="Clients" subtitle="Who you bill." />
+    <div className="mx-auto max-w-5xl px-6 py-10">
+      <PageHeader
+        title="Clients"
+        subtitle="Who you bill."
+        action={
+          !formOpen ? (
+            <Button onClick={openAddForm}>Add client</Button>
+          ) : (
+            <Button variant="secondary" onClick={closeForm}>
+              Cancel
+            </Button>
+          )
+        }
+      />
 
-      <Card className="mb-10">
-        <h2 className="font-medium">{editingId ? "Edit client" : "Add client"}</h2>
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Input
-              label="Name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              required
-            />
-            <Input
-              label="Email"
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-          </div>
-          <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-ink">Address</span>
-            <textarea
+      {formOpen && (
+        <Paper className="mb-8 p-6">
+          <h2 className="font-medium">{editingId ? "Edit client" : "New client"}</h2>
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Input
+                label="Name"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+              />
+              <Input
+                label="Email"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <Textarea
+              label="Address"
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
               rows={2}
-              className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2"
             />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-ink">Notes</span>
-            <textarea
+            <Textarea
+              label="Notes"
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               rows={2}
-              className="w-full rounded-[var(--radius-sm)] border border-border bg-paper px-3 py-2"
             />
-          </label>
-          <div className="flex gap-3">
             <Button type="submit" disabled={saving}>
               {saving ? "Saving…" : editingId ? "Save changes" : "Add client"}
             </Button>
-            {editingId && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(emptyClient);
-                }}
-              >
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      </Card>
+          </form>
+        </Paper>
+      )}
 
-      <Card padding={false}>
-        {loading ? (
-          <div className="space-y-4 px-6 py-8">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
-        ) : clients.length === 0 ? (
-          <EmptyState message="No clients yet. Add one above — you'll need at least one before creating an invoice." />
-        ) : (
-          <ul className="divide-y divide-border-subtle">
-            {clients.map((client) => (
-              <li key={client.id} className="flex items-start justify-between gap-4 px-6 py-4">
-                <div>
+      {loading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : clients.length === 0 ? (
+        <EmptyState
+          message="No clients yet."
+          action={!formOpen ? <Button onClick={openAddForm}>Add client</Button> : undefined}
+        />
+      ) : (
+        <GroupedList>
+          {clients.map((client) => (
+            <GroupedListItem key={client.id}>
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
                   <p className="font-medium">{client.name}</p>
-                  {client.email && <p className="text-sm text-ink-muted">{client.email}</p>}
+                  {client.email && (
+                    <p className="truncate text-sm text-ink-muted">{client.email}</p>
+                  )}
                 </div>
-                <div className="flex gap-3 text-sm">
-                  <button
+                <div className="flex shrink-0 gap-2">
+                  <Button
                     type="button"
-                    onClick={() => {
-                      setEditingId(client.id);
-                      setForm({
-                        name: client.name,
-                        email: client.email,
-                        address: client.address,
-                        notes: client.notes,
-                      });
-                    }}
-                    className="font-medium text-ink hover:underline"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEditForm(client)}
                   >
                     Edit
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="danger"
+                    size="sm"
                     onClick={() => setDeleteTarget(client)}
-                    className="text-red-600 hover:underline"
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              </div>
+            </GroupedListItem>
+          ))}
+        </GroupedList>
+      )}
 
       <Dialog
         open={Boolean(deleteTarget)}

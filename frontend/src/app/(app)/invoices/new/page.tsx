@@ -3,8 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { InvoiceForm } from "@/components/InvoiceForm";
+import { OnboardingBanner } from "@/components/OnboardingBanner";
 import { PageHeader } from "@/components/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
@@ -50,7 +50,7 @@ function NewInvoiceContent() {
   return (
     <>
       <PageHeader title={`New ${documentType}`} />
-      <FirstRunChecklist profile={profile} clients={clients} />
+      <OnboardingBanner profile={profile} clients={clients} />
       <InvoiceForm
         clients={clients}
         profile={profile}
@@ -66,7 +66,7 @@ function NewInvoiceContent() {
 
 export default function NewInvoicePage() {
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
+    <div className="mx-auto max-w-5xl px-6 py-10">
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <NewInvoiceContent />
       </Suspense>
