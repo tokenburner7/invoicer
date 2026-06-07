@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -59,30 +60,86 @@ function useUnsavedChangesRegistration() {
   return context;
 }
 
+function UnsavedLeaveDialog({
+  open,
+  saving,
+  onStay,
+  onDiscard,
+  onSave,
+}: {
+  open: boolean;
+  saving: boolean;
+  onStay: () => void;
+  onDiscard: () => void;
+  onSave: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="fixed inset-0 z-50 m-auto w-full max-w-md rounded-[var(--radius)] border border-border-subtle bg-paper p-6 shadow-xl backdrop:bg-black/20"
+      onClose={() => {
+        if (!saving) onStay();
+      }}
+    >
+      <h2 className="text-lg font-semibold tracking-tight text-ink">Unsaved changes</h2>
+      <p className="mt-2 text-sm text-ink-muted">
+        You have changes that are not saved yet. Save before leaving, or discard them.
+      </p>
+      <div className="mt-6 flex justify-end gap-3">
+        <Button variant="secondary" onClick={onStay} disabled={saving}>
+          Stay on page
+        </Button>
+        <Button variant="secondary" onClick={onDiscard} disabled={saving}>
+          Discard
+        </Button>
+        <Button onClick={onSave} disabled={saving}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const [guard, setGuard] = useState<UnsavedGuard | null>(null);
+  const guardRef = useRef<UnsavedGuard | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const [saving, setSaving] = useState(false);
 
   const register = useCallback((next: UnsavedGuard | null) => {
-    setGuard(next);
+    guardRef.current = next;
+    setIsDirty(next?.isDirty ?? false);
   }, []);
 
-  const requestNavigation = useCallback(
-    (href: string) => {
-      if (!guard?.isDirty) return true;
-      setPendingLeave({ type: "route", href });
-      return false;
-    },
-    [guard?.isDirty],
-  );
+  useEffect(() => {
+    if (!isDirty) {
+      setPendingLeave(null);
+    }
+  }, [isDirty]);
+
+  const requestNavigation = useCallback((href: string) => {
+    if (!guardRef.current?.isDirty) return true;
+    setPendingLeave({ type: "route", href });
+    return false;
+  }, []);
 
   const requestSignOut = useCallback(() => {
-    if (!guard?.isDirty) return true;
+    if (!guardRef.current?.isDirty) return true;
     setPendingLeave({ type: "signout" });
     return false;
-  }, [guard?.isDirty]);
+  }, []);
 
   async function completeLeave(leave: PendingLeave) {
     if (leave.type === "signout") {
@@ -94,10 +151,11 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   }
 
   async function handleSave() {
-    if (!guard || !pendingLeave) return;
+    const activeGuard = guardRef.current;
+    if (!activeGuard || !pendingLeave) return;
     setSaving(true);
     try {
-      const ok = await guard.save();
+      const ok = await activeGuard.save();
       if (ok) {
         const leave = pendingLeave;
         setPendingLeave(null);
@@ -109,7 +167,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   }
 
   async function handleDiscard() {
-    if (!pendingLeave) return;
+    if (!pendingLeave || saving) return;
     const leave = pendingLeave;
     setPendingLeave(null);
     await completeLeave(leave);
@@ -123,28 +181,15 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   return (
     <UnsavedChangesContext.Provider value={value}>
       {children}
-      {pendingLeave && (
-        <dialog
-          open
-          className="fixed inset-0 z-50 m-auto w-full max-w-md rounded-[var(--radius)] border border-border-subtle bg-paper p-6 shadow-xl backdrop:bg-black/20"
-        >
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Unsaved changes</h2>
-          <p className="mt-2 text-sm text-ink-muted">
-            You have changes that are not saved yet. Save before leaving, or discard them.
-          </p>
-          <div className="mt-6 flex justify-end gap-3">
-            <Button variant="secondary" onClick={() => setPendingLeave(null)} disabled={saving}>
-              Stay on page
-            </Button>
-            <Button variant="secondary" onClick={handleDiscard} disabled={saving}>
-              Discard
-            </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-          </div>
-        </dialog>
-      )}
+      <UnsavedLeaveDialog
+        open={Boolean(pendingLeave)}
+        saving={saving}
+        onStay={() => {
+          if (!saving) setPendingLeave(null);
+        }}
+        onDiscard={handleDiscard}
+        onSave={handleSave}
+      />
     </UnsavedChangesContext.Provider>
   );
 }

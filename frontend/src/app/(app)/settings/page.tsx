@@ -40,14 +40,18 @@ export default function SettingsPage() {
     }
   }, [profile]);
 
-  useUnsavedChanges(
-    isDirty
-      ? {
-          isDirty: true,
-          save: saveProfile,
-        }
-      : null,
+  const unsavedGuard = useMemo(
+    () =>
+      isDirty
+        ? {
+            isDirty: true,
+            save: saveProfile,
+          }
+        : null,
+    [isDirty, saveProfile],
   );
+
+  useUnsavedChanges(unsavedGuard);
 
   useEffect(() => {
     Promise.all([api.getProfile(), api.me()])
@@ -66,7 +70,7 @@ export default function SettingsPage() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!profile) return;
+    if (!profile || !isDirty || saving) return;
     setSaving(true);
     try {
       await saveProfile();
