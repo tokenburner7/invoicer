@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.main import app
+from app.services.rate_limit import reset_rate_limits
 
 engine = create_engine(
     "sqlite://",
@@ -19,9 +20,11 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 @pytest.fixture(autouse=True)
 def setup_db():
+    reset_rate_limits()
     Base.metadata.create_all(bind=engine)
     yield
     Base.metadata.drop_all(bind=engine)
+    reset_rate_limits()
 
 
 @pytest.fixture
@@ -217,6 +220,31 @@ def test_tax_rate_defaults_to_profile(client: TestClient):
     fetched = client.get(f"/api/invoices/{invoice_id}", headers=headers).json()
     assert fetched["tax_rate"] is None
     assert fetched["tax_amount"] == 10.0
+
+
+def test_negative_quantity_rejected(client: TestClient):
+    token = _register(client, "neg@test.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client_id = _create_client(client, token)
+
+    res = client.post(
+        "/api/invoices",
+        headers=headers,
+        json={
+            "client_id": client_id,
+            "line_items": [{"description": "Work", "quantity": -1, "unit_price": 100}],
+        },
+    )
+    assert res.status_code == 422
+
+
+def test_production_rejects_weak_jwt(monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config.settings, "production", True)
+    monkeypatch.setattr(config.settings, "jwt_secret", "change-me-in-production")
+    with pytest.raises(RuntimeError):
+        config.validate_production_settings()
 
 
 def test_due_date_before_issue_rejected(client: TestClient):

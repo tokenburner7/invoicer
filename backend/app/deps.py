@@ -32,10 +32,15 @@ def get_current_user(
     if not payload or "sub" not in payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
+    try:
+        user_id = int(payload["sub"])
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
+
     user = (
         db.query(User)
         .options(joinedload(User.profile))
-        .filter(User.id == int(payload["sub"]))
+        .filter(User.id == user_id)
         .first()
     )
     if not user:

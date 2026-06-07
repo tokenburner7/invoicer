@@ -2,6 +2,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "change-me-in-production-use-openssl-rand"
 
+WEAK_JWT_SECRETS = frozenset(
+    {
+        DEFAULT_JWT_SECRET,
+        "change-me-in-production",
+        "change-me-use-openssl-rand-hex-32",
+        "change-me-run-openssl-rand-hex-32",
+        "change-me-in-production-use-openssl-rand",
+    }
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -28,8 +38,17 @@ settings = Settings()
 
 
 def validate_production_settings() -> None:
-    if settings.production and settings.jwt_secret == DEFAULT_JWT_SECRET:
+    if not settings.production:
+        return
+    secret = settings.jwt_secret.strip()
+    if secret in WEAK_JWT_SECRETS or len(secret) < 32:
         raise RuntimeError(
-            "JWT_SECRET must be set to a strong random value when PRODUCTION=true. "
-            "Generate one with: openssl rand -hex 32"
+            "JWT_SECRET must be a strong random value (at least 32 characters) when "
+            "PRODUCTION=true. Generate one with: openssl rand -hex 32"
         )
+
+
+def public_error_message(detail: str) -> str:
+    if settings.production:
+        return "An error occurred processing your request"
+    return detail

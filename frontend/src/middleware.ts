@@ -11,6 +11,10 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/invoices", request.url));
   }
 
+  if (pathname === "/" && token) {
+    return NextResponse.redirect(new URL("/invoices", request.url));
+  }
+
   const isProtected = PROTECTED.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
@@ -31,6 +35,7 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/documents/:path*",
     "/invoices/:path*",
     "/clients/:path*",

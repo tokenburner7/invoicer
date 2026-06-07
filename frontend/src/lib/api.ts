@@ -18,6 +18,27 @@ export class ApiError extends Error {
 
 type RequestOptions = { redirectOn401?: boolean };
 
+function parseDetail(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((entry) => {
+        if (entry && typeof entry === "object" && "msg" in entry) {
+          return String((entry as { msg: string }).msg);
+        }
+        return "Invalid input";
+      })
+      .join(". ");
+  }
+  return "Request failed";
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  window.location.href = `/login?next=${next}`;
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
@@ -38,21 +59,15 @@ async function request<T>(
   if (response.status === 401) {
     if (redirectOn401) {
       clearTokenSync();
-      if (typeof window !== "undefined") window.location.href = "/login";
+      redirectToLogin();
     }
     const error = await response.json().catch(() => ({ detail: "Not authenticated" }));
-    throw new ApiError(
-      typeof error.detail === "string" ? error.detail : "Not authenticated",
-      401,
-    );
+    throw new ApiError(parseDetail(error.detail), 401);
   }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: response.statusText }));
-    throw new ApiError(
-      typeof error.detail === "string" ? error.detail : "Request failed",
-      response.status,
-    );
+    throw new ApiError(parseDetail(error.detail), response.status);
   }
 
   if (response.status === 204) return undefined as T;
@@ -116,7 +131,7 @@ export const api = {
     );
     if (response.status === 401) {
       clearTokenSync();
-      if (typeof window !== "undefined") window.location.href = "/login";
+      redirectToLogin();
       throw new ApiError("Session expired", 401);
     }
     if (!response.ok) throw new ApiError("Failed to load PDF", response.status);

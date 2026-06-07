@@ -56,7 +56,7 @@ docker compose down         # stop
 docker compose up -d        # start again
 ```
 
-Data is stored in the Docker volume `invoicer_data` (SQLite at `/data/invoicer.db` in the backend container).
+Data is stored in the Docker volume `invoicer_data` (SQLite at `/data/invoicer.db` in the backend container). On the host, Compose names it `invoicer_invoicer_data` when the project directory is `invoicer` (see [Uninstall](#uninstall)).
 
 ## Uninstall
 
@@ -139,9 +139,11 @@ Open [http://localhost:3000](http://localhost:3000).
 ### Tests
 
 ```bash
-cd backend && pytest
-cd frontend && npm run build
+cd backend && pip install -r requirements-dev.txt && pytest
+cd frontend && npm run lint && npm run build
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development workflow.
 
 > **Schema changes:** If you upgraded from an older build, delete `backend/invoicer.db` and restart so SQLite tables are recreated.
 

@@ -42,21 +42,31 @@ export function DocumentPreview({
 
   useEffect(() => {
     if (!invoiceId) return;
-    let revoked: string | null = null;
+
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
     setLoadingPdf(true);
     setPdfError(false);
+    setPdfUrl(null);
+
     api
       .getPdfBlob(invoiceId, true)
       .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        revoked = url;
-        setPdfUrl(url);
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPdfUrl(objectUrl);
       })
-      .catch(() => setPdfError(true))
-      .finally(() => setLoadingPdf(false));
+      .catch(() => {
+        if (!cancelled) setPdfError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPdf(false);
+      });
 
     return () => {
-      if (revoked) URL.revokeObjectURL(revoked);
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [invoiceId, pdfVersion]);
 

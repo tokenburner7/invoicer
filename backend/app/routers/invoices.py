@@ -5,6 +5,7 @@ from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import public_error_message
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import BusinessProfile, DocumentStatus, DocumentType, Invoice, InvoiceLineItem, User
@@ -24,6 +25,7 @@ from app.services.money import cents_to_dollars, dollars_to_cents
 from app.services.numbering import allocate_document_number
 from app.services.pdf import render_invoice_pdf
 from app.services.tenancy import get_owned_client
+from app.utils.sanitize import sanitize_email_header, sanitize_filename
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -296,7 +298,9 @@ def send_invoice(
     profile = user.profile
     pdf_bytes = render_invoice_pdf(invoice, profile)
     label = "Invoice" if invoice.document_type == DocumentType.invoice else "Quote"
-    subject = payload.subject or f"{label} {invoice.number} from {profile.business_name}"
+    subject = payload.subject or sanitize_email_header(
+        f"{label} {invoice.number} from {profile.business_name}"
+    )
     body = payload.message or (
         f"Hi {invoice.client.name},\n\n"
         f"Please find attached {label.lower()} {invoice.number}.\n\n"
@@ -308,12 +312,19 @@ def send_invoice(
             to_email=to_email,
             subject=subject,
             body=body,
-            attachment=(f"{invoice.number}.pdf", pdf_bytes, "application/pdf"),
+            attachment=(
+                f"{sanitize_filename(invoice.number)}.pdf",
+                pdf_bytes,
+                "application/pdf",
+            ),
         )
     except EmailNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to send email: {exc}") from exc
+        raise HTTPException(
+            status_code=502,
+            detail=public_error_message(f"Failed to send email: {exc}"),
+        ) from exc
 
     if invoice.status == DocumentStatus.draft:
         invoice.status = DocumentStatus.sent
@@ -334,7 +345,7 @@ def download_pdf(
         raise HTTPException(status_code=404, detail="Invoice not found")
 
     pdf_bytes = render_invoice_pdf(invoice, user.profile)
-    filename = f"{invoice.number}.pdf"
+    filename = f"{sanitize_filename(invoice.number)}.pdf"
     disposition = "inline" if inline else "attachment"
     return Response(
         content=pdf_bytes,

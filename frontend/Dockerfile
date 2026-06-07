@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# API_URL is baked into next.config rewrites at build time — must match backend service URL.
 ARG API_URL=http://127.0.0.1:8000
 ENV API_URL=$API_URL
 RUN npm run build

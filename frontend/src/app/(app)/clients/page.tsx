@@ -24,6 +24,7 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function loadClients() {
     const data = await api.listClients();
@@ -80,7 +81,8 @@ export default function ClientsPage() {
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
       await api.deleteClient(deleteTarget.id);
       toast.success("Client deleted");
@@ -89,6 +91,8 @@ export default function ClientsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete");
       setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -198,10 +202,11 @@ export default function ClientsPage() {
             ? `Remove ${deleteTarget.name}? Clients with linked documents cannot be deleted.`
             : undefined
         }
-        confirmLabel="Delete"
+        confirmLabel={deleting ? "Deleting…" : "Delete"}
         variant="danger"
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
+        confirmDisabled={deleting}
       />
     </div>
   );

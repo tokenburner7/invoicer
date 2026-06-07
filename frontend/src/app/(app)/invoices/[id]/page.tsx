@@ -23,7 +23,7 @@ export default function InvoiceDetailPage() {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [clients, setClients] = useState<Client[]>([]);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!invalidId);
   const [downloading, setDownloading] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -35,11 +35,7 @@ export default function InvoiceDetailPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (invalidId) {
-      setError("Invalid document ID");
-      setLoading(false);
-      return;
-    }
+    if (invalidId) return;
 
     Promise.all([api.getInvoice(invoiceId), api.listClients(), api.getProfile()])
       .then(([invoiceData, clientList, profileData]) => {
@@ -56,6 +52,17 @@ export default function InvoiceDetailPage() {
       })
       .finally(() => setLoading(false));
   }, [invoiceId, invalidId]);
+
+  if (invalidId) {
+    return (
+      <div className="mx-auto max-w-5xl px-6 py-10 text-center">
+        <p className="text-ink-muted">Invalid document ID</p>
+        <Link href="/invoices" className="mt-4 inline-block text-sm text-ink hover:underline">
+          Back to invoices
+        </Link>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

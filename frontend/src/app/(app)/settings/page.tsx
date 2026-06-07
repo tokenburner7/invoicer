@@ -113,7 +113,13 @@ export default function SettingsPage() {
                 min="0"
                 step="0.1"
                 value={profile.tax_rate}
-                onChange={(e) => setProfile({ ...profile, tax_rate: Number(e.target.value) })}
+                onChange={(e) => {
+                const raw = e.target.value;
+                setProfile({
+                  ...profile,
+                  tax_rate: raw === "" ? 0 : Number(raw),
+                });
+              }}
               />
               <Input
                 label="Currency"

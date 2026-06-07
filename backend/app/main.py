@@ -18,7 +18,14 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Invoicer API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(
+    title="Invoicer API",
+    version="0.2.0",
+    lifespan=lifespan,
+    docs_url=None if settings.production else "/docs",
+    redoc_url=None if settings.production else "/redoc",
+    openapi_url=None if settings.production else "/openapi.json",
+)
 
 app.add_middleware(
     CORSMiddleware,

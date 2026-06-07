@@ -32,12 +32,15 @@ require_cmd() {
 }
 
 require_cmd docker
+require_cmd openssl
+require_cmd curl
+require_cmd git
+
 if ! docker compose version >/dev/null 2>&1; then
   err "Docker Compose v2 is required (docker compose). Install Docker Desktop or docker-compose-plugin."
   exit 1
 fi
 
-# Resolve install directory: prefer existing clone, else clone fresh
 SCRIPT_PATH="${BASH_SOURCE[0]:-}"
 if [[ -n "$SCRIPT_PATH" && "$SCRIPT_PATH" != "bash" && -f "$SCRIPT_PATH" ]]; then
   SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
@@ -112,11 +115,22 @@ until curl -fsS "http://localhost:8000/health" >/dev/null 2>&1; do
   sleep 2
 done
 
+TRIES=0
+until curl -fsS "http://localhost:3000" >/dev/null 2>&1; do
+  TRIES=$((TRIES + 1))
+  if [[ $TRIES -ge 30 ]]; then
+    warn "Frontend is not responding yet. Backend is up — check: docker compose logs frontend"
+    break
+  fi
+  sleep 2
+done
+
 printf '\n'
 info "Invoicer is running."
 printf '  App:     %s\n' "$APP_URL"
 printf '  API:     http://localhost:8000\n'
 printf '  Logs:    docker compose -f %s/docker-compose.yml logs -f\n' "$WORK_DIR"
 printf '  Stop:    docker compose -f %s/docker-compose.yml down\n' "$WORK_DIR"
+printf '  Data:    Docker volume (see README Uninstall section)\n'
 printf '\n'
 info "Open the app and create your account at ${APP_URL}/signup"

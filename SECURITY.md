@@ -11,11 +11,21 @@
 
 Please report security issues privately rather than opening a public issue.
 
-If this repository is hosted on GitHub, use **Security → Report a vulnerability** on the repository page. Otherwise, contact the maintainers directly.
+- **GitHub:** Security → **Report a vulnerability** on the repository page (after publish)
+- Do not disclose exploitable details in public issues
 
 ## Self-hosting checklist
 
-- Set a strong `JWT_SECRET` (e.g. `openssl rand -hex 32`).
-- Do not expose the app to the internet without HTTPS and a reverse proxy.
-- Keep dependencies updated.
-- Back up your SQLite database (`invoicer.db`) regularly.
+- Set a strong `JWT_SECRET` (e.g. `openssl rand -hex 32`) and `PRODUCTION=true` on the internet
+- Use HTTPS with a reverse proxy; set `COOKIE_SECURE=true`, `APP_URL`, and `CORS_ORIGINS`
+- Configure SMTP for email features; restrict SMTP credentials
+- Keep dependencies updated (`pip install -r requirements.txt`, `npm ci`)
+- Back up your SQLite database (`invoicer.db` or Docker volume `invoicer_data`)
+- Do not commit `.env` files
+
+## Known limitations
+
+- **JWT sessions** are not revoked on logout; stolen tokens work until expiry. Use short `JWT_EXPIRE_MINUTES` if this matters.
+- **Rate limiting** is in-memory per process (sufficient for single-instance self-hosting).
+- **SQLite** numbering uses app-level retries; multi-worker deployments should use a single backend worker or external DB with proper locking.
+- **OpenAPI docs** (`/docs`) are disabled when `PRODUCTION=true`.

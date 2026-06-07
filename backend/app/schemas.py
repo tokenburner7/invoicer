@@ -1,19 +1,21 @@
 from datetime import date, datetime, timedelta
 
-from pydantic import BaseModel, EmailStr, Field
+from email_validator import EmailNotValidError, validate_email
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models import DocumentStatus, DocumentType, InvoiceLineItem
 from app.services.money import cents_to_dollars
+from app.utils.sanitize import sanitize_email_header
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
 
 
 class UserResponse(BaseModel):
@@ -29,13 +31,20 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class SendInvoiceRequest(BaseModel):
     to_email: EmailStr | None = None
-    subject: str | None = None
-    message: str = ""
+    subject: str | None = Field(default=None, max_length=200)
+    message: str = Field(default="", max_length=5000)
+
+    @field_validator("subject")
+    @classmethod
+    def sanitize_subject(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return sanitize_email_header(value)
 
 
 class AuthResponse(BaseModel):
@@ -45,9 +54,9 @@ class AuthResponse(BaseModel):
 
 
 class LineItemCreate(BaseModel):
-    description: str
-    quantity: float = 1.0
-    unit_price: float = 0.0
+    description: str = Field(min_length=1, max_length=500)
+    quantity: float = Field(default=1.0, ge=0)
+    unit_price: float = Field(default=0.0, ge=0)
 
 
 class LineItemResponse(BaseModel):
@@ -59,10 +68,21 @@ class LineItemResponse(BaseModel):
 
 
 class ClientCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=255)
     email: str = ""
     address: str = ""
     notes: str = ""
+
+    @field_validator("email")
+    @classmethod
+    def validate_client_email(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        try:
+            validate_email(value.strip(), check_deliverability=False)
+        except EmailNotValidError as exc:
+            raise ValueError("Invalid email address") from exc
+        return value.strip()
 
 
 class ClientResponse(ClientCreate):
@@ -73,15 +93,26 @@ class ClientResponse(ClientCreate):
 
 
 class BusinessProfileUpdate(BaseModel):
-    business_name: str = "My Business"
+    business_name: str = Field(default="My Business", max_length=255)
     email: str = ""
-    phone: str = ""
+    phone: str = Field(default="", max_length=50)
     address: str = ""
-    tax_rate: float = 0.0
-    currency: str = "USD"
+    tax_rate: float = Field(default=0.0, ge=0, le=100)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
     payment_instructions: str = ""
-    invoice_prefix: str = "INV"
-    quote_prefix: str = "QUO"
+    invoice_prefix: str = Field(default="INV", max_length=20)
+    quote_prefix: str = Field(default="QUO", max_length=20)
+
+    @field_validator("email")
+    @classmethod
+    def validate_business_email(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        try:
+            validate_email(value.strip(), check_deliverability=False)
+        except EmailNotValidError as exc:
+            raise ValueError("Invalid email address") from exc
+        return value.strip()
 
 
 class BusinessProfileResponse(BusinessProfileUpdate):
@@ -98,7 +129,7 @@ class InvoiceCreate(BaseModel):
     issue_date: date = Field(default_factory=date.today)
     due_date: date | None = None
     notes: str = ""
-    tax_rate: float | None = None
+    tax_rate: float | None = Field(default=None, ge=0, le=100)
     line_items: list[LineItemCreate]
 
 
@@ -108,7 +139,7 @@ class InvoiceUpdate(BaseModel):
     issue_date: date | None = None
     due_date: date | None = None
     notes: str | None = None
-    tax_rate: float | None = None
+    tax_rate: float | None = Field(default=None, ge=0, le=100)
     line_items: list[LineItemCreate] | None = None
 
 

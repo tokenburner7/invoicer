@@ -14,10 +14,15 @@ export default function SignupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (password !== confirm) {
+      toast.error("Passwords do not match");
+      return;
+    }
     setLoading(true);
     try {
       await api.register(email, password);
@@ -55,6 +60,15 @@ export default function SignupPage() {
             required
             minLength={8}
             hint="At least 8 characters"
+            autoComplete="new-password"
+          />
+          <Input
+            label="Confirm password"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+            minLength={8}
             autoComplete="new-password"
           />
           <Button type="submit" className="w-full" disabled={loading}>

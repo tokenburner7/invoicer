@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -16,6 +16,7 @@ from app.schemas import (
 from app.services.auth import authenticate_user, create_access_token, register_user
 from app.services.cookies import AUTH_COOKIE_NAME
 from app.services.password_reset import request_password_reset, reset_password
+from app.services.rate_limit import check_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -43,10 +44,12 @@ def _clear_auth_cookie(response: Response) -> None:
 
 @router.post("/register", response_model=AuthResponse, status_code=201)
 def register(
+    request: Request,
     payload: RegisterRequest,
     response: Response,
     db: Session = Depends(get_db),
 ) -> AuthResponse:
+    check_rate_limit(request, "auth:register", 5, 3600)
     try:
         user = register_user(db, payload.email, payload.password)
     except ValueError as exc:
@@ -58,7 +61,13 @@ def register(
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)) -> AuthResponse:
+def login(
+    request: Request,
+    payload: LoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthResponse:
+    check_rate_limit(request, "auth:login", 10, 60)
     user = authenticate_user(db, payload.email, payload.password)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -75,7 +84,12 @@ def logout(response: Response) -> dict[str, bool]:
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> dict[str, str]:
+def forgot_password(
+    request: Request,
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    check_rate_limit(request, "auth:forgot", 3, 3600)
     try:
         request_password_reset(db, payload.email)
     except ValueError as exc:
@@ -84,7 +98,12 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
 
 @router.post("/reset-password")
-def reset_password_route(payload: ResetPasswordRequest, db: Session = Depends(get_db)) -> dict[str, str]:
+def reset_password_route(
+    request: Request,
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    check_rate_limit(request, "auth:reset", 5, 3600)
     try:
         reset_password(db, payload.token, payload.password)
     except ValueError as exc:

@@ -1,13 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { BusinessProfile, Client } from "@/lib/types";
 
 const STORAGE_KEY = "invoicer_onboarding_dismissed";
 
-function readDismissed(): boolean {
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getDismissedSnapshot() {
+  if (typeof window === "undefined") return false;
   return localStorage.getItem(STORAGE_KEY) === "1";
+}
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+function useDismissed() {
+  return useSyncExternalStore(subscribe, getDismissedSnapshot, () => false);
 }
 
 export function OnboardingBanner({
@@ -17,22 +33,16 @@ export function OnboardingBanner({
   profile: BusinessProfile;
   clients: Client[];
 }) {
-  const [dismissed, setDismissed] = useState(false);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    setDismissed(readDismissed());
-    setReady(true);
-  }, []);
+  const dismissed = useDismissed();
 
   const needsBusiness = profile.business_name === "My Business" || !profile.email;
   const needsClient = clients.length === 0;
 
-  if (!ready || dismissed || (!needsBusiness && !needsClient)) return null;
+  if (dismissed || (!needsBusiness && !needsClient)) return null;
 
   function dismiss() {
     localStorage.setItem(STORAGE_KEY, "1");
-    setDismissed(true);
+    notify();
   }
 
   return (
@@ -71,15 +81,9 @@ export function OnboardingBanner({
 }
 
 export function useOnboardingVisible(profile: BusinessProfile | null, clients: Client[]) {
-  const [dismissed, setDismissed] = useState(false);
-  const [ready, setReady] = useState(false);
+  const dismissed = useDismissed();
 
-  useEffect(() => {
-    setDismissed(readDismissed());
-    setReady(true);
-  }, []);
-
-  if (!ready || !profile || dismissed) return false;
+  if (!profile || dismissed) return false;
   const needsBusiness = profile.business_name === "My Business" || !profile.email;
   const needsClient = clients.length === 0;
   return needsBusiness || needsClient;

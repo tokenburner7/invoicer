@@ -89,6 +89,10 @@ export function InvoiceForm({
       toast.error("At least one line item is required");
       return;
     }
+    if (dueDate && dueDate < issueDate) {
+      toast.error("Due date cannot be before issue date");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -234,7 +238,6 @@ export function InvoiceForm({
                     value={item.description}
                     onChange={(e) => updateLine(index, "description", e.target.value)}
                     className="col-span-6 bg-transparent px-1 py-1.5 placeholder:text-ink-faint focus:outline-none"
-                    required
                   />
                   <input
                     type="number"
