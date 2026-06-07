@@ -58,6 +58,47 @@ docker compose up -d        # start again
 
 Data is stored in the Docker volume `invoicer_data` (SQLite at `/data/invoicer.db` in the backend container).
 
+## Uninstall
+
+### Docker install (one-line or manual)
+
+From your clone directory (e.g. `invoicer/`):
+
+```bash
+cd invoicer   # or your clone directory
+
+# Stop and remove containers
+docker compose down
+
+# Optional: delete all invoice data (SQLite database)
+docker volume rm invoicer_invoicer_data
+# If that name fails, list volumes: docker volume ls | grep invoicer
+
+# Optional: remove built images to free disk space
+docker compose down --rmi local
+
+# Optional: remove the cloned project folder
+cd ..
+rm -rf invoicer
+```
+
+**Note:** `docker volume rm` permanently deletes your database (clients, invoices, accounts). Skip that step if you might reinstall later and want to keep data.
+
+### Local development
+
+1. Stop the backend (`Ctrl+C` in the uvicorn terminal) and frontend (`Ctrl+C` in the `npm run dev` terminal).
+2. Remove dependencies and local data if you no longer need them:
+
+```bash
+cd /path/to/invoicer
+
+rm -rf backend/.venv frontend/node_modules frontend/.next
+rm -f backend/invoicer.db    # optional — deletes all app data
+rm -f backend/.env frontend/.env.local
+```
+
+No system-wide install is performed by the dev setup; deleting the project folder removes the application.
+
 ## Docker (manual)
 
 From the project root:
