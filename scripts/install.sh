@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Invoicer — self-hosted install script
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/tokenburner7/invoicer/main/scripts/install.sh | bash
 # Or, from a cloned repo:
 #   ./scripts/install.sh
 #
@@ -14,7 +14,7 @@
 
 set -euo pipefail
 
-GITHUB_REPO="${INVOICER_GITHUB_REPO:-https://github.com/YOUR_USER/invoicer.git}"
+GITHUB_REPO="${INVOICER_GITHUB_REPO:-https://github.com/tokenburner7/invoicer.git}"
 INSTALL_DIR="${INVOICER_INSTALL_DIR:-}"
 BRANCH="${INVOICER_BRANCH:-main}"
 APP_URL="${APP_URL:-http://localhost:3000}"
@@ -58,11 +58,7 @@ elif [[ -f "./docker-compose.yml" ]]; then
 else
   WORK_DIR="${INSTALL_DIR:-./invoicer}"
   if [[ ! -d "$WORK_DIR/.git" ]]; then
-    if [[ "$GITHUB_REPO" == *"YOUR_USER"* ]]; then
-      err "Set INVOICER_GITHUB_REPO to your GitHub repository URL before running the one-line installer."
-      err "Example: INVOICER_GITHUB_REPO=https://github.com/you/invoicer.git curl -fsSL ... | bash"
-      exit 1
-    fi
+
     info "Cloning $GITHUB_REPO into $WORK_DIR"
     git clone --depth 1 --branch "$BRANCH" "$GITHUB_REPO" "$WORK_DIR"
   else

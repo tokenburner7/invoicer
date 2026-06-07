@@ -24,18 +24,13 @@ Self-hosted invoice and quote generator for solo freelancers. MIT licensed — r
 
 ## One-line install (Docker)
 
-**Requires Docker.** After you publish this repo to GitHub, replace `YOUR_USER` with your GitHub username:
+**Requires Docker:**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/tokenburner7/invoicer/main/scripts/install.sh | bash
 ```
 
-Or set the repo explicitly (no placeholder edit):
-
-```bash
-INVOICER_GITHUB_REPO=https://github.com/YOUR_USER/invoicer.git \
-  curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
-```
+To install from a fork or mirror, set `INVOICER_GITHUB_REPO` to your clone URL.
 
 The script will:
 
@@ -232,23 +227,12 @@ If you are setting up this repository for the first time:
 4. Do **not** add a README, license, or `.gitignore` (this repo already has them)
 5. Click **Create repository**
 
-### 2. Replace `YOUR_USER` in the installer
-
-After you know your GitHub username, update the default clone URL in `scripts/install.sh`:
-
-```bash
-# Change YOUR_USER to your GitHub username
-GITHUB_REPO="${INVOICER_GITHUB_REPO:-https://github.com/YOUR_USER/invoicer.git}"
-```
-
-Commit that change, or tell users to pass `INVOICER_GITHUB_REPO` when running the one-liner.
-
-### 3. Push from your machine
+### 2. Push from your machine
 
 From the project root on your computer:
 
 ```bash
-git remote add origin https://github.com/YOUR_USER/invoicer.git
+git remote add origin https://github.com/tokenburner7/invoicer.git
 git branch -M main
 git push -u origin main
 git push origin --tags
@@ -257,23 +241,22 @@ git push origin --tags
 Use SSH if you prefer:
 
 ```bash
-git remote add origin git@github.com:YOUR_USER/invoicer.git
+git remote add origin git@github.com:tokenburner7/invoicer.git
 ```
 
-### 4. Polish the GitHub page (optional)
+### 3. Polish the GitHub page (optional)
 
 - **About** → Description: *Self-hosted invoices & quotes for freelancers*
 - **Topics:** `invoicing`, `freelance`, `self-hosted`, `fastapi`, `nextjs`, `invoice-generator`
 - **Releases** → Publish **v0.2.1** from the existing tag with short release notes
 - Enable **Issues** if you want bug reports
 
-### 5. Verify the one-liner
+### 4. Verify the one-liner
 
 On a machine with Docker (can be a fresh VM):
 
 ```bash
-INVOICER_GITHUB_REPO=https://github.com/YOUR_USER/invoicer.git \
-  curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/tokenburner7/invoicer/main/scripts/install.sh | bash
 ```
 
 Then open `http://localhost:3000/signup`.
