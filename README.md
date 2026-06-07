@@ -1,6 +1,8 @@
 # Invoicer
 
-Self-hosted invoice and quote generator for freelancers. MIT licensed — run it on your machine, keep your data.
+Self-hosted invoice and quote generator for solo freelancers. MIT licensed — run it on your machine, keep your data.
+
+**Current release:** v0.2.0
 
 ## Features
 
@@ -11,24 +13,78 @@ Self-hosted invoice and quote generator for freelancers. MIT licensed — run it
 - Duplicate documents
 - Business profile with payment instructions on PDFs
 - JWT authentication with HttpOnly cookies
-- Unlimited documents (no freemium limits)
+- Unlimited documents — no subscriptions, no limits
 
-## Quick start (development)
+## Requirements
 
-**Prerequisites:** Python 3.12+, Node.js 22+
+| Method | You need |
+|--------|----------|
+| **One-line / Docker install** | [Docker](https://docs.docker.com/get-docker/) with Compose v2 (`docker compose`) |
+| **Local development** | Python 3.12+, Node.js 22+ |
 
-**Backend:**
+## One-line install (Docker)
+
+**Requires Docker.** After you publish this repo to GitHub, replace `YOUR_USER` with your GitHub username:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+```
+
+Or set the repo explicitly (no placeholder edit):
+
+```bash
+INVOICER_GITHUB_REPO=https://github.com/YOUR_USER/invoicer.git \
+  curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+```
+
+The script will:
+
+1. Clone into `./invoicer` (or use the current repo if you already cloned)
+2. Generate `.env` with a random `JWT_SECRET`
+3. Run `docker compose up -d --build`
+4. Wait for the health check
+
+Open **[http://localhost:3000](http://localhost:3000)** → **Sign up** to create your account.
+
+### Manage the install
+
+```bash
+cd invoicer   # or your clone directory
+
+docker compose logs -f      # follow logs
+docker compose down         # stop
+docker compose up -d        # start again
+```
+
+Data is stored in the Docker volume `invoicer_data` (SQLite at `/data/invoicer.db` in the backend container).
+
+## Docker (manual)
+
+From the project root:
+
+```bash
+cp .env.example .env
+# Edit .env — set JWT_SECRET=$(openssl rand -hex 32) at minimum
+docker compose up -d --build
+```
+
+- **App:** [http://localhost:3000](http://localhost:3000)
+- **API health:** [http://localhost:8000/health](http://localhost:8000/health)
+
+## Local development
+
+**Backend** (terminal 1):
 
 ```bash
 cd backend
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env   # set JWT_SECRET before production
+cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-**Frontend:**
+**Frontend** (terminal 2):
 
 ```bash
 cd frontend
@@ -37,7 +93,14 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and create an account at `/signup`.
+Open [http://localhost:3000](http://localhost:3000).
+
+### Tests
+
+```bash
+cd backend && pytest
+cd frontend && npm run build
+```
 
 > **Schema changes:** If you upgraded from an older build, delete `backend/invoicer.db` and restart so SQLite tables are recreated.
 
@@ -45,70 +108,128 @@ Open [http://localhost:3000](http://localhost:3000) and create an account at `/s
 
 | Variable | Where | Description |
 |----------|-------|-------------|
-| `JWT_SECRET` | backend `.env` | **Required in production.** Generate with `openssl rand -hex 32` |
-| `PRODUCTION` | backend `.env` | Set `true` to enforce a strong `JWT_SECRET` at startup |
-| `APP_URL` | backend `.env` | Public frontend URL for password-reset links (e.g. `https://invoices.example.com`) |
-| `DATABASE_URL` | backend `.env` | Default `sqlite:///./invoicer.db` |
-| `CORS_ORIGINS` | backend `.env` | Comma-separated frontend URLs (Docker: `${CORS_ORIGINS:-http://localhost:3000}`) |
-| `SMTP_HOST` | backend `.env` | SMTP server for invoice email and password reset |
-| `SMTP_PORT` | backend `.env` | Default `587` |
-| `SMTP_USER` | backend `.env` | SMTP username (optional if server allows relay) |
-| `SMTP_PASSWORD` | backend `.env` | SMTP password |
-| `SMTP_FROM` | backend `.env` | From address (required when `SMTP_HOST` is set) |
-| `SMTP_TLS` | backend `.env` | Use STARTTLS (default `true`) |
-| `API_URL` | frontend `.env.local` | Server-side backend URL for API proxy (default `http://127.0.0.1:8000`) |
-| `COOKIE_SECURE` | both `.env` | Set `true` behind HTTPS in production |
+| `JWT_SECRET` | `.env` / `backend/.env` | **Required in production.** `openssl rand -hex 32` |
+| `PRODUCTION` | backend | `true` enforces a strong `JWT_SECRET` at startup |
+| `APP_URL` | backend | Public frontend URL (password-reset links) |
+| `CORS_ORIGINS` | backend | Comma-separated allowed origins |
+| `DATABASE_URL` | backend | Default `sqlite:///./invoicer.db` |
+| `SMTP_HOST` | backend | SMTP for invoice email + password reset |
+| `SMTP_FROM` | backend | From address (required when SMTP is set) |
+| `SMTP_USER` / `SMTP_PASSWORD` | backend | Optional SMTP auth |
+| `SMTP_PORT` | backend | Default `587` |
+| `SMTP_TLS` | backend | Default `true` |
+| `API_URL` | frontend `.env.local` | Server-side backend URL (dev: `http://127.0.0.1:8000`) |
+| `COOKIE_SECURE` | both | `true` behind HTTPS in production |
 
-Email features (send invoice, forgot password) return HTTP 503 until SMTP is configured.
+Email features return HTTP 503 until SMTP is configured.
 
-## Docker
+### Production checklist
 
-```bash
-export JWT_SECRET=$(openssl rand -hex 32)
-export CORS_ORIGINS=http://localhost:3000   # add your public URL if not localhost
-export APP_URL=http://localhost:3000
-# Optional SMTP:
-# export SMTP_HOST=smtp.example.com SMTP_FROM=invoices@example.com SMTP_USER=... SMTP_PASSWORD=...
-docker compose up --build
+- Set strong `JWT_SECRET` and `PRODUCTION=true`
+- Put HTTPS in front (Caddy, nginx, Traefik) and set `APP_URL`, `CORS_ORIGINS`, `COOKIE_SECURE=true`
+- Configure SMTP for send-invoice and forgot-password
+- Back up `invoicer.db` (or the `invoicer_data` Docker volume)
+
+See [SECURITY.md](SECURITY.md) for more.
+
+## API overview
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/auth/register` | Create account |
+| `POST` | `/api/auth/login` | Sign in |
+| `POST` | `/api/auth/logout` | Sign out |
+| `GET` | `/api/auth/me` | Current user |
+| `POST` | `/api/auth/forgot-password` | Request reset email (SMTP) |
+| `POST` | `/api/auth/reset-password` | Set new password |
+| `GET/PUT` | `/api/profile` | Business settings |
+| `GET/POST/PUT/DELETE` | `/api/clients` | Clients |
+| `GET/POST/PUT/DELETE` | `/api/invoices` | Invoices & quotes |
+| `POST` | `/api/invoices/{id}/duplicate` | Duplicate document |
+| `POST` | `/api/invoices/{id}/send` | Email PDF (SMTP) |
+| `GET` | `/api/invoices/{id}/pdf` | Download PDF |
+
+## Project layout
+
 ```
-
-Backend: [http://localhost:8000](http://localhost:8000) · Frontend: [http://localhost:3000](http://localhost:3000)
-
-## API
-
-- `POST /api/auth/register` · `POST /api/auth/login` · `GET /api/auth/me` · `POST /api/auth/logout`
-- `POST /api/auth/forgot-password` · `POST /api/auth/reset-password`
-- `GET/PUT /api/profile` — business settings (including payment instructions)
-- `GET/POST/PUT/DELETE /api/clients`
-- `GET/POST/PUT/DELETE /api/invoices`
-- `POST /api/invoices/{id}/duplicate`
-- `POST /api/invoices/{id}/send` — email PDF to client (SMTP)
-- `GET /api/invoices/{id}/pdf`
-
-## Publish to GitHub
-
-v0.2 is ready to ship as FOSS. From the project root:
-
-```bash
-git remote add origin https://github.com/YOUR_USER/invoicer.git
-git push -u origin main
-git push origin v0.2.0
+invoicer/
+├── backend/          # FastAPI + SQLite + ReportLab
+├── frontend/         # Next.js app
+├── scripts/
+│   └── install.sh    # One-line Docker installer
+├── docker-compose.yml
+├── .env.example      # Docker Compose env template
+└── .github/workflows/ci.yml
 ```
-
-Create the empty repository on GitHub first (no README license — this repo already includes MIT `LICENSE`). Replace `YOUR_USER/invoicer` with your repo path.
-
-Suggested repo topics: `invoicing`, `freelance`, `self-hosted`, `fastapi`, `nextjs`.
 
 ## Stack
 
 - **Frontend:** Next.js 16, React 19, Tailwind CSS 4
 - **Backend:** FastAPI, SQLAlchemy, SQLite, ReportLab
-- **Auth:** HttpOnly session cookie (proxied via Next.js); JWT also accepted as Bearer for API clients
+- **Auth:** HttpOnly cookie via Next.js route handlers; Bearer JWT also supported
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
 
-## Contributing
+## Publish to GitHub (maintainers)
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+If you are setting up this repository for the first time:
+
+### 1. Create the repository on GitHub
+
+1. Go to [https://github.com/new](https://github.com/new)
+2. **Repository name:** `invoicer` (or your choice)
+3. **Public**
+4. Do **not** add a README, license, or `.gitignore` (this repo already has them)
+5. Click **Create repository**
+
+### 2. Replace `YOUR_USER` in the installer
+
+After you know your GitHub username, update the default clone URL in `scripts/install.sh`:
+
+```bash
+# Change YOUR_USER to your GitHub username
+GITHUB_REPO="${INVOICER_GITHUB_REPO:-https://github.com/YOUR_USER/invoicer.git}"
+```
+
+Commit that change, or tell users to pass `INVOICER_GITHUB_REPO` when running the one-liner.
+
+### 3. Push from your machine
+
+From the project root on your computer:
+
+```bash
+git remote add origin https://github.com/YOUR_USER/invoicer.git
+git branch -M main
+git push -u origin main
+git push origin --tags
+```
+
+Use SSH if you prefer:
+
+```bash
+git remote add origin git@github.com:YOUR_USER/invoicer.git
+```
+
+### 4. Polish the GitHub page (optional)
+
+- **About** → Description: *Self-hosted invoices & quotes for freelancers*
+- **Topics:** `invoicing`, `freelance`, `self-hosted`, `fastapi`, `nextjs`, `invoice-generator`
+- **Releases** → Publish **v0.2.0** from the existing tag with short release notes
+- Enable **Issues** if you want bug reports
+
+### 5. Verify the one-liner
+
+On a machine with Docker (can be a fresh VM):
+
+```bash
+INVOICER_GITHUB_REPO=https://github.com/YOUR_USER/invoicer.git \
+  curl -fsSL https://raw.githubusercontent.com/YOUR_USER/invoicer/main/scripts/install.sh | bash
+```
+
+Then open `http://localhost:3000/signup`.
