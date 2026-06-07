@@ -1,34 +1,38 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import BusinessProfile, DocumentType, Invoice, InvoiceLineItem, User
+from app.models import BusinessProfile, DocumentStatus, DocumentType, Invoice, InvoiceLineItem, User
 from app.schemas import (
     InvoiceCreate,
     InvoiceResponse,
     InvoiceSummary,
     InvoiceUpdate,
+    LineItemCreate,
+    SendInvoiceRequest,
     default_due_date,
     line_item_to_response,
 )
+from app.services.email import EmailNotConfiguredError, send_email
 from app.services.invoice_math import invoice_subtotal, invoice_tax_amount, invoice_tax_rate, invoice_total
-from app.services.money import dollars_to_cents
+from app.services.money import cents_to_dollars, dollars_to_cents
+from app.services.numbering import allocate_document_number
 from app.services.pdf import render_invoice_pdf
 from app.services.tenancy import get_owned_client
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
+MAX_NUMBER_RETRIES = 3
 
-def _allocate_number(profile: BusinessProfile, document_type: DocumentType) -> str:
-    if document_type == DocumentType.invoice:
-        number = f"{profile.invoice_prefix}-{profile.next_invoice_number:04d}"
-        profile.next_invoice_number += 1
-    else:
-        number = f"{profile.quote_prefix}-{profile.next_quote_number:04d}"
-        profile.next_quote_number += 1
-    return number
+
+def _validate_dates(issue_date: date, due_date: date | None) -> None:
+    if due_date is not None and due_date < issue_date:
+        raise HTTPException(status_code=400, detail="Due date cannot be before issue date")
 
 
 def _load_invoice(db: Session, invoice_id: int, user_id: int) -> Invoice | None:
@@ -50,7 +54,7 @@ def _to_response(invoice: Invoice, profile: BusinessProfile) -> InvoiceResponse:
         issue_date=invoice.issue_date,
         due_date=invoice.due_date,
         notes=invoice.notes,
-        tax_rate=invoice_tax_rate(invoice, default_tax_rate),
+        tax_rate=invoice.tax_rate,
         subtotal=invoice_subtotal(invoice),
         tax_amount=invoice_tax_amount(invoice, default_tax_rate),
         total=invoice_total(invoice, default_tax_rate),
@@ -72,6 +76,57 @@ def _add_line_items(invoice: Invoice, line_items, db: Session) -> None:
                 sort_order=index,
             )
         )
+
+
+def _create_invoice_record(
+    db: Session,
+    user: User,
+    profile: BusinessProfile,
+    payload: InvoiceCreate,
+) -> Invoice:
+    if not payload.line_items:
+        raise HTTPException(status_code=400, detail="At least one line item is required")
+
+    get_owned_client(db, user.id, payload.client_id)
+
+    if "due_date" in payload.model_fields_set:
+        due_date = payload.due_date
+    else:
+        due_date = default_due_date(payload.issue_date)
+
+    _validate_dates(payload.issue_date, due_date)
+
+    invoice: Invoice | None = None
+    for attempt in range(MAX_NUMBER_RETRIES):
+        try:
+            number = allocate_document_number(db, profile, payload.document_type)
+            invoice = Invoice(
+                user_id=user.id,
+                client_id=payload.client_id,
+                document_type=payload.document_type,
+                number=number,
+                issue_date=payload.issue_date,
+                due_date=due_date,
+                notes=payload.notes,
+                tax_rate=payload.tax_rate,
+            )
+            db.add(invoice)
+            db.flush()
+            _add_line_items(invoice, payload.line_items, db)
+            db.commit()
+            break
+        except IntegrityError as exc:
+            db.rollback()
+            if "uq_invoices_user_number" not in str(exc.orig).lower():
+                raise HTTPException(status_code=409, detail="Database constraint violation") from exc
+            if attempt == MAX_NUMBER_RETRIES - 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Could not allocate a unique document number. Please retry.",
+                ) from exc
+            db.refresh(profile)
+
+    return _load_invoice(db, invoice.id, user.id)
 
 
 @router.get("", response_model=list[InvoiceSummary])
@@ -111,31 +166,10 @@ def create_invoice(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> InvoiceResponse:
-    if not payload.line_items:
-        raise HTTPException(status_code=400, detail="At least one line item is required")
-
-    get_owned_client(db, user.id, payload.client_id)
-
-    profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
-    number = _allocate_number(profile, payload.document_type)
-    due_date = payload.due_date if payload.due_date is not None else default_due_date(payload.issue_date)
-
-    invoice = Invoice(
-        user_id=user.id,
-        client_id=payload.client_id,
-        document_type=payload.document_type,
-        number=number,
-        issue_date=payload.issue_date,
-        due_date=due_date,
-        notes=payload.notes,
-        tax_rate=payload.tax_rate,
-    )
-    db.add(invoice)
-    db.flush()
-    _add_line_items(invoice, payload.line_items, db)
-
-    db.commit()
-    invoice = _load_invoice(db, invoice.id, user.id)
+    profile = user.profile
+    if not profile:
+        raise HTTPException(status_code=500, detail="Business profile missing")
+    invoice = _create_invoice_record(db, user, profile, payload)
     return _to_response(invoice, profile)
 
 
@@ -166,10 +200,20 @@ def update_invoice(
         get_owned_client(db, user.id, payload.client_id)
         invoice.client_id = payload.client_id
 
-    for field in ("status", "issue_date", "due_date", "notes", "tax_rate"):
-        value = getattr(payload, field)
-        if value is not None:
-            setattr(invoice, field, value)
+    for field in ("status", "notes"):
+        if field in payload.model_fields_set:
+            setattr(invoice, field, getattr(payload, field))
+
+    if "issue_date" in payload.model_fields_set:
+        invoice.issue_date = payload.issue_date
+
+    if "due_date" in payload.model_fields_set:
+        invoice.due_date = payload.due_date
+
+    if "tax_rate" in payload.model_fields_set:
+        invoice.tax_rate = payload.tax_rate
+
+    _validate_dates(invoice.issue_date, invoice.due_date)
 
     if payload.line_items is not None:
         if not payload.line_items:
@@ -194,6 +238,85 @@ def delete_invoice(
         raise HTTPException(status_code=404, detail="Invoice not found")
     db.delete(invoice)
     db.commit()
+
+
+@router.post("/{invoice_id}/duplicate", response_model=InvoiceResponse, status_code=201)
+def duplicate_invoice(
+    invoice_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> InvoiceResponse:
+    source = _load_invoice(db, invoice_id, user.id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    profile = user.profile
+    if not profile:
+        raise HTTPException(status_code=500, detail="Business profile missing")
+
+    today = date.today()
+    payload = InvoiceCreate(
+        client_id=source.client_id,
+        document_type=source.document_type,
+        issue_date=today,
+        due_date=default_due_date(today) if source.due_date is not None else None,
+        notes=source.notes,
+        tax_rate=source.tax_rate,
+        line_items=[
+            LineItemCreate(
+                description=item.description,
+                quantity=item.quantity,
+                unit_price=cents_to_dollars(item.unit_price_cents),
+            )
+            for item in source.line_items
+        ],
+    )
+    invoice = _create_invoice_record(db, user, profile, payload)
+    return _to_response(invoice, profile)
+
+
+@router.post("/{invoice_id}/send")
+def send_invoice(
+    invoice_id: int,
+    payload: SendInvoiceRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    invoice = _load_invoice(db, invoice_id, user.id)
+    if not invoice:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    to_email = payload.to_email or invoice.client.email
+    if not to_email:
+        raise HTTPException(status_code=400, detail="No recipient email. Add client email or provide to_email.")
+
+    profile = user.profile
+    pdf_bytes = render_invoice_pdf(invoice, profile)
+    label = "Invoice" if invoice.document_type == DocumentType.invoice else "Quote"
+    subject = payload.subject or f"{label} {invoice.number} from {profile.business_name}"
+    body = payload.message or (
+        f"Hi {invoice.client.name},\n\n"
+        f"Please find attached {label.lower()} {invoice.number}.\n\n"
+        f"Thank you,\n{profile.business_name}"
+    )
+
+    try:
+        send_email(
+            to_email=to_email,
+            subject=subject,
+            body=body,
+            attachment=(f"{invoice.number}.pdf", pdf_bytes, "application/pdf"),
+        )
+    except EmailNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to send email: {exc}") from exc
+
+    if invoice.status == DocumentStatus.draft:
+        invoice.status = DocumentStatus.sent
+        db.commit()
+
+    return {"message": f"Sent to {to_email}"}
 
 
 @router.get("/{invoice_id}/pdf")

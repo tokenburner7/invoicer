@@ -21,7 +21,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  if ((pathname === "/login" || pathname === "/signup") && token) {
+  const authPages = ["/login", "/signup", "/forgot-password", "/reset-password"];
+  if (authPages.includes(pathname) && token) {
     return NextResponse.redirect(new URL("/invoices", request.url));
   }
 
@@ -29,5 +30,14 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/documents/:path*", "/invoices/:path*", "/clients/:path*", "/settings/:path*", "/login", "/signup"],
+  matcher: [
+    "/documents/:path*",
+    "/invoices/:path*",
+    "/clients/:path*",
+    "/settings/:path*",
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
+  ],
 };

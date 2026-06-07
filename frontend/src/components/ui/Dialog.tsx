@@ -12,6 +12,7 @@ interface DialogProps {
   variant?: "primary" | "danger";
   onConfirm: () => void;
   onCancel: () => void;
+  confirmDisabled?: boolean;
 }
 
 export function Dialog({
@@ -23,6 +24,7 @@ export function Dialog({
   variant = "primary",
   onConfirm,
   onCancel,
+  confirmDisabled = false,
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -47,7 +49,11 @@ export function Dialog({
         <Button variant="secondary" onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button variant={variant === "danger" ? "danger" : "primary"} onClick={onConfirm}>
+        <Button
+          variant={variant === "danger" ? "danger" : "primary"}
+          onClick={onConfirm}
+          disabled={confirmDisabled}
+        >
           {confirmLabel}
         </Button>
       </div>

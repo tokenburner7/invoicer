@@ -15,12 +15,18 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     Promise.all([api.getProfile(), api.me()])
       .then(([profileData, user]) => {
         setProfile(profileData);
         setEmail(user.email);
+      })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : "Failed to load settings";
+        setError(message);
+        toast.error(message);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -38,6 +44,14 @@ export default function SettingsPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-2xl px-6 py-10">
+        <p className="text-sm text-red-600">{error}</p>
+      </div>
+    );
   }
 
   if (loading || !profile) {

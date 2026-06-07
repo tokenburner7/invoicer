@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.models import DocumentStatus, DocumentType, InvoiceLineItem, Plan
+from app.models import DocumentStatus, DocumentType, InvoiceLineItem
 from app.services.money import cents_to_dollars
 
 
@@ -19,9 +19,23 @@ class LoginRequest(BaseModel):
 class UserResponse(BaseModel):
     id: int
     email: str
-    plan: Plan
 
     model_config = {"from_attributes": True}
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str = Field(min_length=8)
+
+
+class SendInvoiceRequest(BaseModel):
+    to_email: EmailStr | None = None
+    subject: str | None = None
+    message: str = ""
 
 
 class AuthResponse(BaseModel):
@@ -121,7 +135,7 @@ class InvoiceResponse(BaseModel):
     issue_date: date
     due_date: date | None
     notes: str
-    tax_rate: float
+    tax_rate: float | None
     subtotal: float
     tax_amount: float
     total: float
@@ -129,10 +143,6 @@ class InvoiceResponse(BaseModel):
     client: ClientResponse
     line_items: list[LineItemResponse]
     created_at: datetime
-
-
-class UsageResponse(BaseModel):
-    unlimited: bool = True
 
 
 def default_due_date(issue_date: date) -> date:

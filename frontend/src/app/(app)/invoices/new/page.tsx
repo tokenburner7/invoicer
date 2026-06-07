@@ -2,6 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { FirstRunChecklist } from "@/components/FirstRunChecklist";
 import { InvoiceForm } from "@/components/InvoiceForm";
 import { PageHeader } from "@/components/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -16,6 +18,7 @@ function NewInvoiceContent() {
   const [clients, setClients] = useState<Client[]>([]);
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     Promise.all([api.listClients(), api.getProfile()])
@@ -23,8 +26,17 @@ function NewInvoiceContent() {
         setClients(clientList);
         setProfile(profileData);
       })
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : "Failed to load form";
+        setError(message);
+        toast.error(message);
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  if (error) {
+    return <p className="text-sm text-red-600">{error}</p>;
+  }
 
   if (loading || !profile) {
     return (
@@ -38,6 +50,7 @@ function NewInvoiceContent() {
   return (
     <>
       <PageHeader title={`New ${documentType}`} />
+      <FirstRunChecklist profile={profile} clients={clients} />
       <InvoiceForm
         clients={clients}
         profile={profile}

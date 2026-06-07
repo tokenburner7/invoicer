@@ -11,18 +11,13 @@ import type {
   Invoice,
   LineItem,
 } from "@/lib/types";
+import { dueDateFromIssue, invoiceTotals, localToday, resolveDueDate } from "@/lib/money";
 import { DocumentPreview } from "./DocumentPreview";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Paper } from "./ui/Card";
 
 const emptyLine = (): LineItem => ({ description: "", quantity: 1, unit_price: 0 });
-
-function dueDateFromIssue(issueDate: string): string {
-  const date = new Date(`${issueDate}T12:00:00`);
-  date.setDate(date.getDate() + 30);
-  return date.toISOString().slice(0, 10);
-}
 
 interface InvoiceFormProps {
   clients: Client[];
@@ -49,14 +44,12 @@ export function InvoiceForm({
   onSubmit,
 }: InvoiceFormProps) {
   const [clientId, setClientId] = useState(initial?.client.id ?? clients[0]?.id ?? 0);
-  const defaultIssueDate = initial?.issue_date ?? new Date().toISOString().slice(0, 10);
+  const defaultIssueDate = initial?.issue_date ?? localToday();
   const [issueDate, setIssueDate] = useState(defaultIssueDate);
-  const [dueDate, setDueDate] = useState(
-    initial?.due_date ?? dueDateFromIssue(defaultIssueDate),
-  );
+  const [dueDate, setDueDate] = useState(resolveDueDate(initial, defaultIssueDate));
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [taxRate, setTaxRate] = useState(
-    initial?.tax_rate?.toString() ?? profile.tax_rate.toString(),
+    (initial?.tax_rate ?? profile.tax_rate).toString(),
   );
   const [status, setStatus] = useState<DocumentStatus>(initial?.status ?? "draft");
   const [lineItems, setLineItems] = useState<LineItem[]>(
@@ -68,11 +61,10 @@ export function InvoiceForm({
   const selectedClient = clients.find((c) => c.id === clientId);
 
   const totals = useMemo(() => {
-    const subtotal = lineItems.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
-    const rate = Number(taxRate) || 0;
-    const taxAmount = subtotal * (rate / 100);
-    return { subtotal, taxAmount, total: subtotal + taxAmount, rate };
-  }, [lineItems, taxRate]);
+    const rate = taxRate === "" ? profile.tax_rate : Number(taxRate);
+    const { subtotal, taxAmount, total } = invoiceTotals(lineItems, rate);
+    return { subtotal, taxAmount, total, rate };
+  }, [lineItems, taxRate, profile.tax_rate]);
 
   function updateLine(index: number, field: keyof LineItem, value: string) {
     setLineItems((items) =>
@@ -86,6 +78,12 @@ export function InvoiceForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    const items = lineItems.filter((item) => item.description.trim());
+    if (items.length === 0) {
+      toast.error("At least one line item is required");
+      return;
+    }
+
     setSaving(true);
     try {
       await onSubmit({
@@ -94,8 +92,12 @@ export function InvoiceForm({
         issue_date: issueDate,
         due_date: dueDate || null,
         notes,
-        tax_rate: taxRate === "" ? null : Number(taxRate),
-        line_items: lineItems.filter((item) => item.description.trim()),
+        tax_rate: (() => {
+          if (taxRate === "") return null;
+          const rate = Number(taxRate);
+          return rate === profile.tax_rate ? null : rate;
+        })(),
+        line_items: items,
         status: initial ? status : undefined,
       });
       toast.success(initial ? "Document saved" : `${documentType} created`);
@@ -285,7 +287,12 @@ export function InvoiceForm({
         </Paper>
       </form>
 
-      <DocumentPreview data={previewData} invoiceId={initial?.id} pdfVersion={pdfVersion} />
+      <DocumentPreview
+        data={previewData}
+        invoiceId={initial?.id}
+        pdfVersion={pdfVersion}
+        pdfOnly={!!initial}
+      />
     </div>
   );
 }

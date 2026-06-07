@@ -45,8 +45,8 @@ export function Nav() {
         </nav>
         <button
           type="button"
-          onClick={() => {
-            clearToken();
+          onClick={async () => {
+            await clearToken();
             router.push("/login");
           }}
           className="text-sm text-ink-muted hover:text-ink"

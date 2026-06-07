@@ -1,4 +1,4 @@
-import { clearToken, getToken } from "./auth";
+import { clearTokenSync } from "./auth";
 import type {
   AuthResponse,
   BusinessProfile,
@@ -6,10 +6,7 @@ import type {
   Invoice,
   InvoiceCreatePayload,
   InvoiceSummary,
-  Usage,
 } from "./types";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export class ApiError extends Error {
   status: number;
@@ -28,17 +25,19 @@ async function request<T>(
 ): Promise<T> {
   const { redirectOn401 = true } = options;
   const headers = new Headers(init?.headers);
-  const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
   if (init?.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
 
   if (response.status === 401) {
     if (redirectOn401) {
-      clearToken();
+      clearTokenSync();
       if (typeof window !== "undefined") window.location.href = "/login";
     }
     const error = await response.json().catch(() => ({ detail: "Not authenticated" }));
@@ -62,19 +61,31 @@ async function request<T>(
 
 export const api = {
   register: (email: string, password: string) =>
-    request<AuthResponse>(
+    request<{ user: AuthResponse["user"] }>(
       "/api/auth/register",
       { method: "POST", body: JSON.stringify({ email, password }) },
       { redirectOn401: false },
     ),
   login: (email: string, password: string) =>
-    request<AuthResponse>(
+    request<{ user: AuthResponse["user"] }>(
       "/api/auth/login",
       { method: "POST", body: JSON.stringify({ email, password }) },
       { redirectOn401: false },
     ),
-  me: () => request<{ id: number; email: string; plan: string }>("/api/auth/me"),
-  getUsage: () => request<Usage>("/api/usage"),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>(
+      "/api/auth/forgot-password",
+      { method: "POST", body: JSON.stringify({ email }) },
+      { redirectOn401: false },
+    ),
+  resetPassword: (token: string, password: string) =>
+    request<{ message: string }>(
+      "/api/auth/reset-password",
+      { method: "POST", body: JSON.stringify({ token, password }) },
+      { redirectOn401: false },
+    ),
+  me: () => request<{ id: number; email: string }>("/api/auth/me"),
   getProfile: () => request<BusinessProfile>("/api/profile"),
   updateProfile: (data: Partial<BusinessProfile>) =>
     request<BusinessProfile>("/api/profile", { method: "PUT", body: JSON.stringify(data) }),
@@ -91,14 +102,20 @@ export const api = {
   updateInvoice: (id: number, data: Partial<InvoiceCreatePayload> & { status?: string }) =>
     request<Invoice>(`/api/invoices/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteInvoice: (id: number) => request<void>(`/api/invoices/${id}`, { method: "DELETE" }),
+  duplicateInvoice: (id: number) =>
+    request<Invoice>(`/api/invoices/${id}/duplicate`, { method: "POST" }),
+  sendInvoice: (id: number, data?: { to_email?: string; subject?: string; message?: string }) =>
+    request<{ message: string }>(`/api/invoices/${id}/send`, {
+      method: "POST",
+      body: JSON.stringify(data ?? {}),
+    }),
   getPdfBlob: async (id: number, inline = false): Promise<Blob> => {
-    const token = getToken();
     const response = await fetch(
-      `${API_URL}/api/invoices/${id}/pdf${inline ? "?inline=true" : ""}`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+      `/api/invoices/${id}/pdf${inline ? "?inline=true" : ""}`,
+      { credentials: "include" },
     );
     if (response.status === 401) {
-      clearToken();
+      clearTokenSync();
       if (typeof window !== "undefined") window.location.href = "/login";
       throw new ApiError("Session expired", 401);
     }

@@ -1,20 +1,7 @@
-const TOKEN_KEY = "invoicer_token";
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+export async function clearToken(): Promise<void> {
+  await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
 }
 
-export function setToken(token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
-  document.cookie = `invoicer_token=${token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
-}
-
-export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
-  document.cookie = "invoicer_token=; path=/; max-age=0";
-}
-
-export function isAuthenticated(): boolean {
-  return Boolean(getToken());
+export function clearTokenSync(): void {
+  void clearToken();
 }

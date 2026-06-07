@@ -1,5 +1,9 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+
 def dollars_to_cents(amount: float) -> int:
-    return int(round(amount * 100))
+    cents = (Decimal(str(amount)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(cents)
 
 
 def cents_to_dollars(cents: int) -> float:
@@ -7,4 +11,5 @@ def cents_to_dollars(cents: int) -> float:
 
 
 def line_total_cents(quantity: float, unit_price_cents: int) -> int:
-    return int(round(quantity * unit_price_cents))
+    total = (Decimal(str(quantity)) * unit_price_cents).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(total)

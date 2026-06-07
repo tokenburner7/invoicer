@@ -1,15 +1,11 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-
-
-class Plan(str, enum.Enum):
-    free = "free"
-    pro = "pro"
+from app.utils.time import utcnow
 
 
 class DocumentType(str, enum.Enum):
@@ -29,8 +25,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255), default="")
-    plan: Mapped[Plan] = mapped_column(Enum(Plan), default=Plan.free)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     profile: Mapped["BusinessProfile"] = relationship(back_populates="user", uselist=False)
     clients: Mapped[list["Client"]] = relationship(back_populates="user")
@@ -66,7 +61,7 @@ class Client(Base):
     email: Mapped[str] = mapped_column(String(255), default="")
     address: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="clients")
     invoices: Mapped[list["Invoice"]] = relationship(back_populates="client")
@@ -74,6 +69,7 @@ class Client(Base):
 
 class Invoice(Base):
     __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("user_id", "number", name="uq_invoices_user_number"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -85,7 +81,7 @@ class Invoice(Base):
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     tax_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     user: Mapped["User"] = relationship(back_populates="invoices")
     client: Mapped["Client"] = relationship(back_populates="invoices")
@@ -107,3 +103,11 @@ class InvoiceLineItem(Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     invoice: Mapped["Invoice"] = relationship(back_populates="line_items")
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)

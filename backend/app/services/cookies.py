@@ -1,0 +1,1 @@
+AUTH_COOKIE_NAME = "invoicer_token"

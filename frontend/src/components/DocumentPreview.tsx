@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatMoney } from "@/lib/money";
+import { centsToDollars, dollarsToCents, formatMoney, lineTotalCents } from "@/lib/money";
 import type { BusinessProfile, Client, DocumentType, LineItem } from "@/lib/types";
 import { Money } from "./Money";
 import { Paper } from "./ui/Card";
@@ -29,10 +29,12 @@ export function DocumentPreview({
   data,
   invoiceId,
   pdfVersion = 0,
+  pdfOnly = false,
 }: {
   data: PreviewData;
   invoiceId?: number;
   pdfVersion?: number;
+  pdfOnly?: boolean;
 }) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState(false);
@@ -80,6 +82,18 @@ export function DocumentPreview({
         <Skeleton className="h-[720px] w-full" />
       </div>
     );
+  }
+
+  if (invoiceId && pdfOnly && pdfError) {
+    return (
+      <div className="sticky top-6 rounded-[var(--radius-sm)] border border-border-subtle bg-paper px-4 py-8 text-center text-sm text-ink-muted">
+        PDF preview unavailable. Save the document or download the PDF.
+      </div>
+    );
+  }
+
+  if (invoiceId && pdfOnly) {
+    return null;
   }
 
   const label = data.documentType === "invoice" ? "Invoice" : "Quote";
@@ -149,7 +163,10 @@ export function DocumentPreview({
                     {formatMoney(item.unit_price, data.currency)}
                   </td>
                   <td className="py-2.5 text-right tabular-nums">
-                    {formatMoney(item.quantity * item.unit_price, data.currency)}
+                    {formatMoney(
+                      centsToDollars(lineTotalCents(item.quantity, dollarsToCents(item.unit_price))),
+                      data.currency,
+                    )}
                   </td>
                 </tr>
               ))}

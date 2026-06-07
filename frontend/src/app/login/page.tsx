@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Paper } from "@/components/ui/Card";
 import { api } from "@/lib/api";
-import { setToken } from "@/lib/auth";
+import { safeAppPath } from "@/lib/redirect";
 
 function LoginForm() {
   const router = useRouter();
@@ -21,11 +21,9 @@ function LoginForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await api.login(email, password);
-      setToken(res.access_token);
+      await api.login(email, password);
       toast.success("Welcome back");
-      const next = searchParams.get("next") || "/invoices";
-      router.push(next);
+      router.push(safeAppPath(searchParams.get("next")));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Sign in failed");
     } finally {
@@ -54,6 +52,11 @@ function LoginForm() {
           required
           autoComplete="current-password"
         />
+        <p className="text-right text-sm">
+          <Link href="/forgot-password" className="text-ink-muted hover:text-ink hover:underline">
+            Forgot password?
+          </Link>
+        </p>
         <Button type="submit" className="w-full" disabled={loading}>
           {loading ? "Signing in…" : "Sign in"}
         </Button>

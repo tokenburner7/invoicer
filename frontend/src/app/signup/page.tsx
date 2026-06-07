@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Paper } from "@/components/ui/Card";
 import { api } from "@/lib/api";
-import { setToken } from "@/lib/auth";
+
 
 export default function SignupPage() {
   const router = useRouter();
@@ -20,8 +20,7 @@ export default function SignupPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await api.register(email, password);
-      setToken(res.access_token);
+      await api.register(email, password);
       toast.success("Account created");
       router.push("/invoices");
     } catch (err) {

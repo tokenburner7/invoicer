@@ -1,12 +1,11 @@
 export interface AuthResponse {
   access_token: string;
   token_type: string;
-  user: { id: number; email: string; plan: Plan };
+  user: { id: number; email: string };
 }
 
 export type DocumentType = "invoice" | "quote";
 export type DocumentStatus = "draft" | "sent" | "paid";
-export type Plan = "free" | "pro";
 
 export interface LineItem {
   id?: number;
@@ -55,15 +54,11 @@ export interface InvoiceSummary {
 
 export interface Invoice extends Omit<InvoiceSummary, "client_name"> {
   notes: string;
-  tax_rate: number;
+  tax_rate: number | null;
   subtotal: number;
   tax_amount: number;
   client: Client;
   line_items: LineItem[];
-}
-
-export interface Usage {
-  unlimited: boolean;
 }
 
 export interface InvoiceCreatePayload {
