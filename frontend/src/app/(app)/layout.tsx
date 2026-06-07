@@ -1,10 +1,5 @@
-import { Nav } from "@/components/Nav";
+import { AppShell } from "@/components/AppShell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <Nav />
-      <main className="flex-1">{children}</main>
-    </>
-  );
+  return <AppShell>{children}</AppShell>;
 }

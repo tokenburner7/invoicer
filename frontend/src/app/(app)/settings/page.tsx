@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -9,19 +9,51 @@ import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
 import { api } from "@/lib/api";
+import { profileFormSnapshot } from "@/lib/profile-snapshot";
+import { useUnsavedChanges } from "@/lib/unsaved-changes";
 import type { BusinessProfile } from "@/lib/types";
 
 export default function SettingsPage() {
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const isDirty = useMemo(
+    () => Boolean(profile && profileFormSnapshot(profile) !== savedSnapshot),
+    [profile, savedSnapshot],
+  );
+
+  const saveProfile = useCallback(async (): Promise<boolean> => {
+    if (!profile) return false;
+    try {
+      const updated = await api.updateProfile(profile);
+      setProfile(updated);
+      setSavedSnapshot(profileFormSnapshot(updated));
+      toast.success("Settings saved");
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save");
+      return false;
+    }
+  }, [profile]);
+
+  useUnsavedChanges(
+    isDirty
+      ? {
+          isDirty: true,
+          save: saveProfile,
+        }
+      : null,
+  );
+
   useEffect(() => {
     Promise.all([api.getProfile(), api.me()])
       .then(([profileData, user]) => {
         setProfile(profileData);
+        setSavedSnapshot(profileFormSnapshot(profileData));
         setEmail(user.email);
       })
       .catch((err) => {
@@ -37,11 +69,7 @@ export default function SettingsPage() {
     if (!profile) return;
     setSaving(true);
     try {
-      const updated = await api.updateProfile(profile);
-      setProfile(updated);
-      toast.success("Settings saved");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      await saveProfile();
     } finally {
       setSaving(false);
     }
@@ -156,9 +184,14 @@ export default function SettingsPage() {
             />
           </section>
 
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save"}
-          </Button>
+          <div className="flex items-center gap-4">
+            <Button type="submit" disabled={saving || !isDirty}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
+            {isDirty && (
+              <p className="text-sm text-ink-muted">Unsaved changes</p>
+            )}
+          </div>
         </form>
       </Paper>
     </div>
