@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { authCookieOptions } from "@/lib/cookie-options";
 
 const BACKEND = process.env.API_URL ?? "http://127.0.0.1:8000";
-const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
 
 export async function POST(request: Request) {
   const cookie = request.headers.get("cookie");
@@ -15,12 +15,6 @@ export async function POST(request: Request) {
   }
 
   const response = NextResponse.json({ ok: true });
-  response.cookies.set("invoicer_token", "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: COOKIE_SECURE,
-    path: "/",
-    maxAge: 0,
-  });
+  response.cookies.set("invoicer_token", "", { ...authCookieOptions(0), maxAge: 0 });
   return response;
 }

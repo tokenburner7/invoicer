@@ -11,10 +11,14 @@ import { Input } from "@/components/ui/Input";
 import { Paper } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { Client } from "@/lib/types";
 
 const emptyClient = { name: "", email: "", address: "", notes: "" };
+
+function clientSnapshot(form: typeof emptyClient) {
+  return JSON.stringify(form);
+}
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
@@ -25,6 +29,8 @@ export default function ClientsPage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const [savedFormSnapshot, setSavedFormSnapshot] = useState(clientSnapshot(emptyClient));
 
   async function loadClients() {
     const data = await api.listClients();
@@ -33,31 +39,44 @@ export default function ClientsPage() {
 
   useEffect(() => {
     loadClients()
-      .catch((err) => toast.error(err instanceof Error ? err.message : "Failed to load"))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
+        const message = err instanceof Error ? err.message : "Failed to load clients";
+        setError(message);
+        toast.error(message);
+      })
       .finally(() => setLoading(false));
   }, []);
 
   function openAddForm() {
     setEditingId(null);
     setForm(emptyClient);
+    setSavedFormSnapshot(clientSnapshot(emptyClient));
     setFormOpen(true);
   }
 
   function openEditForm(client: Client) {
-    setEditingId(client.id);
-    setForm({
+    const next = {
       name: client.name,
       email: client.email,
       address: client.address,
       notes: client.notes,
-    });
+    };
+    setEditingId(client.id);
+    setForm(next);
+    setSavedFormSnapshot(clientSnapshot(next));
     setFormOpen(true);
   }
 
   function closeForm() {
+    if (clientSnapshot(form) !== savedFormSnapshot) {
+      const discard = window.confirm("Discard unsaved client changes?");
+      if (!discard) return;
+    }
     setFormOpen(false);
     setEditingId(null);
     setForm(emptyClient);
+    setSavedFormSnapshot(clientSnapshot(emptyClient));
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -90,7 +109,6 @@ export default function ClientsPage() {
       await loadClients();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete");
-      setDeleteTarget(null);
     } finally {
       setDeleting(false);
     }
@@ -149,7 +167,9 @@ export default function ClientsPage() {
         </Paper>
       )}
 
-      {loading ? (
+      {error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : loading ? (
         <div className="space-y-3">
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-16 w-full" />

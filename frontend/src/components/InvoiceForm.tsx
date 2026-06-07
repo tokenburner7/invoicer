@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type {
   BusinessProfile,
@@ -12,6 +11,9 @@ import type {
   LineItem,
 } from "@/lib/types";
 import { dueDateFromIssue, invoiceTotals, localToday, resolveDueDate } from "@/lib/money";
+import { invoiceFormSnapshot, type InvoiceFormState } from "@/lib/invoice-snapshot";
+import { useUnsavedChanges } from "@/lib/unsaved-changes";
+import { GuardedLink } from "./GuardedLink";
 import { DocumentPreview } from "./DocumentPreview";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
@@ -38,6 +40,28 @@ interface InvoiceFormProps {
   }) => Promise<void>;
 }
 
+function buildFormState(
+  clientId: number,
+  documentType: DocumentType,
+  issueDate: string,
+  dueDate: string,
+  notes: string,
+  taxRate: string,
+  status: DocumentStatus,
+  lineItems: LineItem[],
+): InvoiceFormState {
+  return {
+    clientId,
+    documentType,
+    issueDate,
+    dueDate,
+    notes,
+    taxRate,
+    status,
+    lineItems,
+  };
+}
+
 export function InvoiceForm({
   clients,
   profile,
@@ -59,18 +83,122 @@ export function InvoiceForm({
   );
   const [saving, setSaving] = useState(false);
   const [pdfVersion, setPdfVersion] = useState(0);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
 
   useEffect(() => {
     if (initial?.status) setStatus(initial.status);
   }, [initial?.status]);
 
-  const selectedClient = clients.find((c) => c.id === clientId);
+  useEffect(() => {
+    setSavedSnapshot(
+      invoiceFormSnapshot(
+        buildFormState(
+          initial?.client.id ?? clients[0]?.id ?? 0,
+          documentType,
+          initial?.issue_date ?? localToday(),
+          resolveDueDate(initial, initial?.issue_date ?? localToday()),
+          initial?.notes ?? "",
+          (initial?.tax_rate ?? profile.tax_rate).toString(),
+          initial?.status ?? "draft",
+          initial?.line_items.length ? initial.line_items : [emptyLine()],
+        ),
+      ),
+    );
+  }, [initial, clients, documentType, profile.tax_rate]);
+
+  const formState = useMemo(
+    () =>
+      buildFormState(
+        clientId,
+        documentType,
+        issueDate,
+        dueDate,
+        notes,
+        taxRate,
+        status,
+        lineItems,
+      ),
+    [clientId, documentType, issueDate, dueDate, notes, taxRate, status, lineItems],
+  );
+
+  const isDirty = useMemo(
+    () => Boolean(savedSnapshot && invoiceFormSnapshot(formState) !== savedSnapshot),
+    [formState, savedSnapshot],
+  );
+
+  const filledLineItems = useMemo(
+    () => lineItems.filter((item) => item.description.trim()),
+    [lineItems],
+  );
+
+  const resolvedTaxRate = useMemo(() => {
+    if (taxRate === "") return profile.tax_rate;
+    const rate = Number(taxRate);
+    return Number.isFinite(rate) ? rate : profile.tax_rate;
+  }, [taxRate, profile.tax_rate]);
 
   const totals = useMemo(() => {
-    const rate = taxRate === "" ? profile.tax_rate : Number(taxRate);
-    const { subtotal, taxAmount, total } = invoiceTotals(lineItems, rate);
-    return { subtotal, taxAmount, total, rate };
-  }, [lineItems, taxRate, profile.tax_rate]);
+    const { subtotal, taxAmount, total } = invoiceTotals(filledLineItems, resolvedTaxRate);
+    return { subtotal, taxAmount, total, rate: resolvedTaxRate };
+  }, [filledLineItems, resolvedTaxRate]);
+
+  const selectedClient = clients.find((c) => c.id === clientId);
+
+  const persistForm = useCallback(async (): Promise<boolean> => {
+    if (filledLineItems.length === 0) {
+      toast.error("At least one line item is required");
+      return false;
+    }
+    if (dueDate && dueDate < issueDate) {
+      toast.error("Due date cannot be before issue date");
+      return false;
+    }
+
+    try {
+      await onSubmit({
+        client_id: clientId,
+        document_type: documentType,
+        issue_date: issueDate,
+        due_date: dueDate || null,
+        notes,
+        tax_rate: (() => {
+          if (taxRate === "") return null;
+          const rate = Number(taxRate);
+          if (!Number.isFinite(rate)) return null;
+          return rate === profile.tax_rate ? null : rate;
+        })(),
+        line_items: filledLineItems,
+        status: initial ? status : undefined,
+      });
+      setSavedSnapshot(invoiceFormSnapshot(formState));
+      toast.success(initial ? "Document saved" : `${documentType} created`);
+      if (initial) setPdfVersion((v) => v + 1);
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save");
+      return false;
+    }
+  }, [
+    filledLineItems,
+    dueDate,
+    issueDate,
+    onSubmit,
+    clientId,
+    documentType,
+    notes,
+    taxRate,
+    profile.tax_rate,
+    initial,
+    status,
+    formState,
+  ]);
+
+  const unsavedGuard = useMemo(
+    () => (isDirty ? { isDirty: true, save: persistForm } : null),
+    [isDirty, persistForm],
+  );
+
+  useUnsavedChanges(unsavedGuard);
 
   function updateLine(index: number, field: keyof LineItem, value: string) {
     setLineItems((items) =>
@@ -84,36 +212,10 @@ export function InvoiceForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const items = lineItems.filter((item) => item.description.trim());
-    if (items.length === 0) {
-      toast.error("At least one line item is required");
-      return;
-    }
-    if (dueDate && dueDate < issueDate) {
-      toast.error("Due date cannot be before issue date");
-      return;
-    }
-
+    if (saving) return;
     setSaving(true);
     try {
-      await onSubmit({
-        client_id: clientId,
-        document_type: documentType,
-        issue_date: issueDate,
-        due_date: dueDate || null,
-        notes,
-        tax_rate: (() => {
-          if (taxRate === "") return null;
-          const rate = Number(taxRate);
-          return rate === profile.tax_rate ? null : rate;
-        })(),
-        line_items: items,
-        status: initial ? status : undefined,
-      });
-      toast.success(initial ? "Document saved" : `${documentType} created`);
-      if (initial) setPdfVersion((v) => v + 1);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save");
+      await persistForm();
     } finally {
       setSaving(false);
     }
@@ -123,9 +225,9 @@ export function InvoiceForm({
     return (
       <Paper className="p-12 text-center">
         <p className="text-ink-muted">Add a client before creating a {documentType}.</p>
-        <Link href="/clients" className="mt-4 inline-block">
+        <GuardedLink href="/clients" className="mt-4 inline-block">
           <Button>Add client</Button>
-        </Link>
+        </GuardedLink>
       </Paper>
     );
   }
@@ -137,7 +239,7 @@ export function InvoiceForm({
     dueDate: dueDate || undefined,
     status: initial ? status : undefined,
     client: selectedClient,
-    lineItems,
+    lineItems: filledLineItems,
     notes,
     taxRate: totals.rate,
     subtotal: totals.subtotal,
@@ -160,6 +262,9 @@ export function InvoiceForm({
                 {initial?.number ?? "New document"}
               </h2>
             </div>
+            {isDirty && (
+              <p className="text-sm text-ink-muted">Unsaved changes</p>
+            )}
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
@@ -280,7 +385,7 @@ export function InvoiceForm({
           </div>
 
           <div className="mt-8 flex items-center justify-between border-t border-border-subtle pt-6">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || (initial ? !isDirty : false)}>
               {saving ? "Saving…" : initial ? "Save" : `Create ${documentType}`}
             </Button>
           </div>
@@ -291,7 +396,7 @@ export function InvoiceForm({
         data={previewData}
         invoiceId={initial?.id}
         pdfVersion={pdfVersion}
-        pdfOnly={!!initial}
+        showPdf={!!initial && !isDirty}
       />
     </div>
   );

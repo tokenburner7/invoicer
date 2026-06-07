@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { BusinessProfile, Client, Invoice } from "@/lib/types";
 
 export default function InvoiceDetailPage() {
@@ -45,6 +45,7 @@ export default function InvoiceDetailPage() {
         setSendEmail(invoiceData.client.email ?? "");
       })
       .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
         const message = err instanceof Error ? err.message : "Failed to load document";
         setError(message);
         toast.error(message);

@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { GuardedLink } from "@/components/GuardedLink";
+import { ApiError } from "@/lib/api";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CreateDocumentButton } from "@/components/CreateDocumentButton";
@@ -31,6 +32,7 @@ export default function InvoicesPage() {
         setProfile(profileData);
       })
       .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
         const message = err instanceof Error ? err.message : "Failed to load invoices";
         setError(message);
         toast.error(message);
@@ -70,7 +72,7 @@ export default function InvoicesPage() {
         <GroupedList>
           {invoices.map((invoice) => (
             <GroupedListItem key={invoice.id} className="hover:bg-surface/60 transition-colors">
-              <Link
+              <GuardedLink
                 href={`/invoices/${invoice.id}`}
                 className="flex items-center justify-between gap-4"
               >
@@ -84,7 +86,7 @@ export default function InvoicesPage() {
                   <Badge status={invoice.status} />
                   <Money amount={invoice.total} currency={invoice.currency} className="font-medium" />
                 </div>
-              </Link>
+              </GuardedLink>
             </GroupedListItem>
           ))}
         </GroupedList>

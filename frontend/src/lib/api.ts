@@ -1,4 +1,4 @@
-import { clearTokenSync } from "./auth";
+import { clearToken } from "./auth";
 import type {
   AuthResponse,
   BusinessProfile,
@@ -17,6 +17,8 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = { redirectOn401?: boolean };
+
+let redirectingToLogin = false;
 
 function parseDetail(detail: unknown): string {
   if (typeof detail === "string") return detail;
@@ -39,6 +41,16 @@ function redirectToLogin() {
   window.location.href = `/login?next=${next}`;
 }
 
+async function handleUnauthorized() {
+  if (redirectingToLogin) return;
+  redirectingToLogin = true;
+  try {
+    await clearToken();
+  } finally {
+    redirectToLogin();
+  }
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
@@ -58,11 +70,9 @@ async function request<T>(
 
   if (response.status === 401) {
     if (redirectOn401) {
-      clearTokenSync();
-      redirectToLogin();
+      await handleUnauthorized();
     }
-    const error = await response.json().catch(() => ({ detail: "Not authenticated" }));
-    throw new ApiError(parseDetail(error.detail), 401);
+    throw new ApiError("Session expired", 401);
   }
 
   if (!response.ok) {
@@ -130,11 +140,13 @@ export const api = {
       { credentials: "include" },
     );
     if (response.status === 401) {
-      clearTokenSync();
-      redirectToLogin();
+      await handleUnauthorized();
       throw new ApiError("Session expired", 401);
     }
-    if (!response.ok) throw new ApiError("Failed to load PDF", response.status);
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: "Failed to load PDF" }));
+      throw new ApiError(parseDetail(error.detail), response.status);
+    }
     return response.blob();
   },
   downloadPdf: async (id: number, filename: string) => {

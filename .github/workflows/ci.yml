@@ -47,4 +47,5 @@ jobs:
           echo "JWT_SECRET=${JWT_SECRET}" >> .env
           echo "APP_URL=http://localhost:3000" >> .env
           echo "CORS_ORIGINS=http://localhost:3000" >> .env
+      - run: docker compose config
       - run: docker compose build

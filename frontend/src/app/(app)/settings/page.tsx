@@ -8,7 +8,7 @@ import { Paper } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { profileFormSnapshot } from "@/lib/profile-snapshot";
 import { useUnsavedChanges } from "@/lib/unsaved-changes";
 import type { BusinessProfile } from "@/lib/types";
@@ -61,6 +61,7 @@ export default function SettingsPage() {
         setEmail(user.email);
       })
       .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) return;
         const message = err instanceof Error ? err.message : "Failed to load settings";
         setError(message);
         toast.error(message);

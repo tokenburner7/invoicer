@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -59,12 +60,19 @@ def delete_client(
     if not client:
         raise HTTPException(status_code=404, detail="Client not found")
 
-    invoice_count = db.query(Invoice).filter(Invoice.client_id == client_id).count()
-    if invoice_count > 0:
+    linked = db.query(Invoice.id).filter(Invoice.client_id == client_id).limit(1).first()
+    if linked:
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot delete client with {invoice_count} linked document(s)",
+            detail="Cannot delete client with existing invoices",
         )
 
     db.delete(client)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete client with existing invoices",
+        ) from exc

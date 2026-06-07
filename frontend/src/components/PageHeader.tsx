@@ -1,4 +1,6 @@
-import Link from "next/link";
+"use client";
+
+import { GuardedLink } from "@/components/GuardedLink";
 
 export function PageHeader({
   title,
@@ -22,9 +24,9 @@ export function PageHeader({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           {back && (
-            <Link href={back.href} className="text-sm text-ink-muted hover:text-ink">
+            <GuardedLink href={back.href} className="text-sm text-ink-muted hover:text-ink">
               ← {back.label}
-            </Link>
+            </GuardedLink>
           )}
           {heading && (
             <h1

@@ -9,4 +9,6 @@ COPY app ./app
 
 ENV DATABASE_URL=sqlite:////data/invoicer.db
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+RUN mkdir -p /data
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

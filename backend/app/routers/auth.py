@@ -13,7 +13,13 @@ from app.schemas import (
     ResetPasswordRequest,
     UserResponse,
 )
-from app.services.auth import authenticate_user, create_access_token, register_user
+from app.services.auth import (
+    authenticate_user,
+    create_access_token,
+    decode_access_token,
+    register_user,
+    revoke_user_tokens,
+)
 from app.services.cookies import AUTH_COOKIE_NAME
 from app.services.password_reset import request_password_reset, reset_password
 from app.services.rate_limit import check_rate_limit
@@ -37,6 +43,7 @@ def _clear_auth_cookie(response: Response) -> None:
     response.delete_cookie(
         key=AUTH_COOKIE_NAME,
         path="/",
+        httponly=True,
         secure=settings.cookie_secure,
         samesite=settings.cookie_samesite,
     )
@@ -53,9 +60,10 @@ def register(
     try:
         user = register_user(db, payload.email, payload.password)
     except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        detail = public_error_message(str(exc)) if "already registered" in str(exc).lower() else str(exc)
+        raise HTTPException(status_code=409, detail=detail) from exc
 
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user)
     _set_auth_cookie(response, token)
     return AuthResponse(access_token=token, user=UserResponse.model_validate(user))
 
@@ -72,13 +80,24 @@ def login(
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
-    token = create_access_token(user.id, user.email)
+    token = create_access_token(user)
     _set_auth_cookie(response, token)
     return AuthResponse(access_token=token, user=UserResponse.model_validate(user))
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict[str, bool]:
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, bool]:
+    token = request.cookies.get(AUTH_COOKIE_NAME)
+    if token:
+        payload = decode_access_token(token)
+        if payload and "sub" in payload:
+            try:
+                user_id = int(payload["sub"])
+                user = db.query(User).filter(User.id == user_id).first()
+                if user:
+                    revoke_user_tokens(db, user)
+            except (TypeError, ValueError):
+                pass
     _clear_auth_cookie(response)
     return {"ok": True}
 

@@ -25,7 +25,7 @@ Please report security issues privately rather than opening a public issue.
 
 ## Known limitations
 
-- **JWT sessions** are not revoked on logout; stolen tokens work until expiry. Use short `JWT_EXPIRE_MINUTES` if this matters.
+- **JWT sessions** are revoked on logout and password reset via `token_version`. Stolen tokens still work until expiry if never logged out — use short `JWT_EXPIRE_MINUTES` if that matters.
 - **Rate limiting** is in-memory per process (sufficient for single-instance self-hosting).
 - **SQLite** numbering uses app-level retries; multi-worker deployments should use a single backend worker or external DB with proper locking.
 - **OpenAPI docs** (`/docs`) are disabled when `PRODUCTION=true`.

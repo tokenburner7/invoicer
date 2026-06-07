@@ -37,15 +37,33 @@ class Settings(BaseSettings):
 settings = Settings()
 
 
+def cors_origin_list() -> list[str]:
+    return [origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()]
+
+
 def validate_production_settings() -> None:
-    if not settings.production:
-        return
     secret = settings.jwt_secret.strip()
-    if secret in WEAK_JWT_SECRETS or len(secret) < 32:
-        raise RuntimeError(
-            "JWT_SECRET must be a strong random value (at least 32 characters) when "
-            "PRODUCTION=true. Generate one with: openssl rand -hex 32"
-        )
+    if not secret or secret in WEAK_JWT_SECRETS or len(secret) < 32:
+        if settings.production:
+            raise RuntimeError(
+                "JWT_SECRET must be a strong random value (at least 32 characters) when "
+                "PRODUCTION=true. Generate one with: openssl rand -hex 32"
+            )
+        if not secret:
+            import warnings
+
+            warnings.warn(
+                "JWT_SECRET is empty — set a strong secret before exposing this instance.",
+                stacklevel=2,
+            )
+
+    if settings.production:
+        if not settings.cookie_secure:
+            raise RuntimeError("COOKIE_SECURE must be true when PRODUCTION=true")
+        if not cors_origin_list():
+            raise RuntimeError("CORS_ORIGINS must include at least one origin when PRODUCTION=true")
+        if not settings.app_url.startswith("https://"):
+            raise RuntimeError("APP_URL must use https:// when PRODUCTION=true")
 
 
 def public_error_message(detail: str) -> str:

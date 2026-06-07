@@ -4,26 +4,30 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import type { BusinessProfile, Client } from "@/lib/types";
 
-const STORAGE_KEY = "invoicer_onboarding_dismissed";
-
 const listeners = new Set<() => void>();
+
+function storageKey(profileId: number) {
+  return `invoicer_onboarding_dismissed_${profileId}`;
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-function getDismissedSnapshot() {
-  if (typeof window === "undefined") return false;
-  return localStorage.getItem(STORAGE_KEY) === "1";
-}
-
 function notify() {
   listeners.forEach((listener) => listener());
 }
 
-function useDismissed() {
-  return useSyncExternalStore(subscribe, getDismissedSnapshot, () => false);
+function useDismissed(profileId: number) {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (typeof window === "undefined" || !profileId) return false;
+      return localStorage.getItem(storageKey(profileId)) === "1";
+    },
+    () => false,
+  );
 }
 
 export function OnboardingBanner({
@@ -33,7 +37,7 @@ export function OnboardingBanner({
   profile: BusinessProfile;
   clients: Client[];
 }) {
-  const dismissed = useDismissed();
+  const dismissed = useDismissed(profile.id);
 
   const needsBusiness = profile.business_name === "My Business" || !profile.email;
   const needsClient = clients.length === 0;
@@ -41,7 +45,7 @@ export function OnboardingBanner({
   if (dismissed || (!needsBusiness && !needsClient)) return null;
 
   function dismiss() {
-    localStorage.setItem(STORAGE_KEY, "1");
+    localStorage.setItem(storageKey(profile.id), "1");
     notify();
   }
 
@@ -81,7 +85,7 @@ export function OnboardingBanner({
 }
 
 export function useOnboardingVisible(profile: BusinessProfile | null, clients: Client[]) {
-  const dismissed = useDismissed();
+  const dismissed = useDismissed(profile?.id ?? 0);
 
   if (!profile || dismissed) return false;
   const needsBusiness = profile.business_name === "My Business" || !profile.email;

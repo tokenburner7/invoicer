@@ -3,7 +3,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import BusinessProfile, User
+from app.models import User
 from app.services.auth import decode_access_token
 from app.services.cookies import AUTH_COOKIE_NAME
 
@@ -34,6 +34,7 @@ def get_current_user(
 
     try:
         user_id = int(payload["sub"])
+        token_version = int(payload.get("ver", 0))
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
 
@@ -46,10 +47,13 @@ def get_current_user(
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
 
+    if token_version != user.token_version:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
     if not user.profile:
-        profile = BusinessProfile(user_id=user.id, email=user.email)
-        db.add(profile)
-        db.commit()
+        from app.services.profile import ensure_business_profile
+
+        ensure_business_profile(db, user)
         db.refresh(user)
 
     return user

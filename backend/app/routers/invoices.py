@@ -31,6 +31,21 @@ router = APIRouter(prefix="/invoices", tags=["invoices"])
 
 MAX_NUMBER_RETRIES = 3
 
+_ALLOWED_STATUS_TRANSITIONS: dict[DocumentStatus, set[DocumentStatus]] = {
+    DocumentStatus.draft: {DocumentStatus.draft, DocumentStatus.sent, DocumentStatus.paid},
+    DocumentStatus.sent: {DocumentStatus.sent, DocumentStatus.paid, DocumentStatus.draft},
+    DocumentStatus.paid: {DocumentStatus.paid, DocumentStatus.draft},
+}
+
+
+def _validate_status_transition(current: DocumentStatus, new: DocumentStatus) -> None:
+    allowed = _ALLOWED_STATUS_TRANSITIONS.get(current, {current})
+    if new not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot change status from {current.value} to {new.value}",
+        )
+
 
 def _validate_dates(issue_date: date, due_date: date | None) -> None:
     if due_date is not None and due_date < issue_date:
@@ -205,9 +220,12 @@ def update_invoice(
         get_owned_client(db, user.id, payload.client_id)
         invoice.client_id = payload.client_id
 
-    for field in ("status", "notes"):
-        if field in payload.model_fields_set:
-            setattr(invoice, field, getattr(payload, field))
+    if "status" in payload.model_fields_set and payload.status is not None:
+        _validate_status_transition(invoice.status, payload.status)
+        invoice.status = payload.status
+
+    if "notes" in payload.model_fields_set:
+        invoice.notes = payload.notes or ""
 
     if "issue_date" in payload.model_fields_set:
         invoice.issue_date = payload.issue_date
@@ -318,17 +336,18 @@ def send_invoice(
                 "application/pdf",
             ),
         )
+        if invoice.status == DocumentStatus.draft:
+            invoice.status = DocumentStatus.sent
+        db.commit()
     except EmailNotConfiguredError as exc:
+        db.rollback()
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        db.rollback()
         raise HTTPException(
             status_code=502,
             detail=public_error_message(f"Failed to send email: {exc}"),
         ) from exc
-
-    if invoice.status == DocumentStatus.draft:
-        invoice.status = DocumentStatus.sent
-        db.commit()
 
     return {"message": f"Sent to {to_email}"}
 

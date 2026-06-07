@@ -132,6 +132,18 @@ def test_logout_clears_cookie(client: TestClient):
     assert client.get("/api/auth/me").status_code == 401
 
 
+def test_logout_revokes_bearer_token(client: TestClient):
+    res = client.post(
+        "/api/auth/register",
+        json={"email": "revoke@test.com", "password": "password123"},
+    )
+    token = res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+    client.post("/api/auth/logout")
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
 def test_default_due_date(client: TestClient):
     token = _register(client, "due@test.com")
     headers = {"Authorization": f"Bearer {token}"}

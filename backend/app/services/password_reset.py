@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import PasswordResetToken, User
-from app.services.auth import hash_password
+from app.services.auth import hash_password, revoke_user_tokens
 from app.services.email import EmailNotConfiguredError, send_email
 from app.utils.time import as_utc, utcnow
 
@@ -26,7 +26,7 @@ def _issue_reset_token(db: Session, user: User) -> str:
 
 
 def send_reset_email(email: str, token: str) -> None:
-    reset_url = f"{settings.app_url.rstrip('/')}/reset-password?token={token}"
+    reset_url = f"{settings.app_url.rstrip('/')}/reset-password#token={token}"
     send_email(
         to_email=email,
         subject="Reset your Invoicer password",
@@ -70,4 +70,4 @@ def reset_password(db: Session, token: str, new_password: str) -> None:
 
     user.password_hash = hash_password(new_password)
     db.delete(record)
-    db.commit()
+    revoke_user_tokens(db, user)

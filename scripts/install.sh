@@ -95,7 +95,17 @@ JWT_EXPIRE_MINUTES=10080
 EOF
   info "Created .env with a new JWT_SECRET"
 else
-  warn ".env already exists — leaving it unchanged"
+  warn ".env already exists — updating APP_URL/CORS_ORIGINS if provided"
+  update_env() {
+    local key="$1" value="$2"
+    if grep -q "^${key}=" .env 2>/dev/null; then
+      sed -i.bak "s|^${key}=.*|${key}=${value}|" .env && rm -f .env.bak
+    else
+      printf '%s=%s\n' "$key" "$value" >> .env
+    fi
+  }
+  update_env APP_URL "$APP_URL"
+  update_env CORS_ORIGINS "$CORS_ORIGINS"
 fi
 
 info "Building and starting containers (first run may take a few minutes)…"

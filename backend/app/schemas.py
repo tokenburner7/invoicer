@@ -53,10 +53,12 @@ class AuthResponse(BaseModel):
     user: UserResponse
 
 
+MAX_LINE_ITEMS = 100
+
 class LineItemCreate(BaseModel):
     description: str = Field(min_length=1, max_length=500)
-    quantity: float = Field(default=1.0, ge=0)
-    unit_price: float = Field(default=0.0, ge=0)
+    quantity: float = Field(default=1.0, gt=0, le=1_000_000)
+    unit_price: float = Field(default=0.0, ge=0, le=1_000_000)
 
 
 class LineItemResponse(BaseModel):
@@ -70,8 +72,8 @@ class LineItemResponse(BaseModel):
 class ClientCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     email: str = ""
-    address: str = ""
-    notes: str = ""
+    address: str = Field(default="", max_length=5000)
+    notes: str = Field(default="", max_length=10000)
 
     @field_validator("email")
     @classmethod
@@ -96,10 +98,10 @@ class BusinessProfileUpdate(BaseModel):
     business_name: str = Field(default="My Business", max_length=255)
     email: str = ""
     phone: str = Field(default="", max_length=50)
-    address: str = ""
+    address: str = Field(default="", max_length=5000)
     tax_rate: float = Field(default=0.0, ge=0, le=100)
     currency: str = Field(default="USD", min_length=3, max_length=3)
-    payment_instructions: str = ""
+    payment_instructions: str = Field(default="", max_length=10000)
     invoice_prefix: str = Field(default="INV", max_length=20)
     quote_prefix: str = Field(default="QUO", max_length=20)
 
@@ -128,9 +130,9 @@ class InvoiceCreate(BaseModel):
     document_type: DocumentType = DocumentType.invoice
     issue_date: date = Field(default_factory=date.today)
     due_date: date | None = None
-    notes: str = ""
+    notes: str = Field(default="", max_length=10000)
     tax_rate: float | None = Field(default=None, ge=0, le=100)
-    line_items: list[LineItemCreate]
+    line_items: list[LineItemCreate] = Field(min_length=1, max_length=MAX_LINE_ITEMS)
 
 
 class InvoiceUpdate(BaseModel):
@@ -138,9 +140,9 @@ class InvoiceUpdate(BaseModel):
     status: DocumentStatus | None = None
     issue_date: date | None = None
     due_date: date | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=10000)
     tax_rate: float | None = Field(default=None, ge=0, le=100)
-    line_items: list[LineItemCreate] | None = None
+    line_items: list[LineItemCreate] | None = Field(default=None, max_length=MAX_LINE_ITEMS)
 
 
 class InvoiceSummary(BaseModel):

@@ -2,7 +2,7 @@
 
 Self-hosted invoice and quote generator for solo freelancers. MIT licensed — run it on your machine, keep your data.
 
-**Current release:** v0.2.1
+**Current release:** v0.2.2
 
 ## Features
 

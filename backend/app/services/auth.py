@@ -19,10 +19,20 @@ def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
-def create_access_token(user_id: int, email: str) -> str:
+def create_access_token(user: User) -> str:
     expire = utcnow() + timedelta(minutes=settings.jwt_expire_minutes)
-    payload = {"sub": str(user_id), "email": email, "exp": expire}
+    payload = {
+        "sub": str(user.id),
+        "email": user.email,
+        "ver": user.token_version,
+        "exp": expire,
+    }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def revoke_user_tokens(db: Session, user: User) -> None:
+    user.token_version += 1
+    db.commit()
 
 
 def decode_access_token(token: str) -> dict | None:

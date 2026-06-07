@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here.
 
+## [0.2.2] — 2026-06-08
+
+### Security
+- JWT revocation via `token_version` on logout and password reset
+- Production env validation: `COOKIE_SECURE`, `APP_URL` https, non-empty CORS
+- Register duplicate-email message hidden in production; cookie delete uses `httponly`
+- Reset password links use URL fragment instead of query string
+
+### Fixed
+- Session expiry redirect loop (await logout, middleware checks JWT expiry)
+- Invoice unsaved-changes guard, live preview while editing, filtered line-item totals
+- Clients load error state, delete dialog stays open on failure
+- Send-invoice status update atomic with email; profile creation race; SQLite-only connect args
+- Docker: localhost port binding, restart policy, `HOSTNAME=0.0.0.0`, `/data` mkdir
+- Health endpoint checks database; install script updates `APP_URL`/`CORS` on re-run
+
 ## [0.2.1] — 2026-06-08
 
 ### Added

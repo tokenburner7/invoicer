@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { authCookieOptions } from "./cookie-options";
+
 const BACKEND = process.env.API_URL ?? "http://127.0.0.1:8000";
-const COOKIE_SECURE = process.env.COOKIE_SECURE === "true";
 const MAX_AGE = Number(process.env.JWT_EXPIRE_MINUTES ?? "10080") * 60;
 
 type AuthUpstream = {
@@ -46,13 +47,7 @@ export async function proxyAuth(
     }
 
     const response = NextResponse.json({ user: data.user }, { status: successStatus });
-    response.cookies.set("invoicer_token", data.access_token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: COOKIE_SECURE,
-      path: "/",
-      maxAge: MAX_AGE,
-    });
+    response.cookies.set("invoicer_token", data.access_token, authCookieOptions(MAX_AGE));
     return response;
   } catch {
     return NextResponse.json({ detail: "Auth service unavailable" }, { status: 502 });

@@ -29,19 +29,19 @@ export function DocumentPreview({
   data,
   invoiceId,
   pdfVersion = 0,
-  pdfOnly = false,
+  showPdf = true,
 }: {
   data: PreviewData;
   invoiceId?: number;
   pdfVersion?: number;
-  pdfOnly?: boolean;
+  showPdf?: boolean;
 }) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
 
   useEffect(() => {
-    if (!invoiceId) return;
+    if (!invoiceId || !showPdf) return;
 
     let cancelled = false;
     let objectUrl: string | null = null;
@@ -68,9 +68,9 @@ export function DocumentPreview({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [invoiceId, pdfVersion]);
+  }, [invoiceId, pdfVersion, showPdf]);
 
-  if (invoiceId && pdfUrl) {
+  if (invoiceId && showPdf && pdfUrl) {
     return (
       <div className="sticky top-6">
         <p className="mb-3 text-xs font-medium uppercase tracking-wider text-ink-faint">
@@ -85,7 +85,7 @@ export function DocumentPreview({
     );
   }
 
-  if (invoiceId && loadingPdf) {
+  if (invoiceId && showPdf && loadingPdf) {
     return (
       <div className="sticky top-6 space-y-3">
         <Skeleton className="h-4 w-24" />
@@ -94,16 +94,12 @@ export function DocumentPreview({
     );
   }
 
-  if (invoiceId && pdfOnly && pdfError) {
+  if (invoiceId && showPdf && pdfError) {
     return (
       <div className="sticky top-6 rounded-[var(--radius-sm)] border border-border-subtle bg-paper px-4 py-8 text-center text-sm text-ink-muted">
         PDF preview unavailable. Save the document or download the PDF.
       </div>
     );
-  }
-
-  if (invoiceId && pdfOnly) {
-    return null;
   }
 
   const label = data.documentType === "invoice" ? "Invoice" : "Quote";
@@ -112,7 +108,7 @@ export function DocumentPreview({
   return (
     <div className="sticky top-6">
       <p className="mb-3 text-xs font-medium uppercase tracking-wider text-ink-faint">
-        {invoiceId && pdfError ? "Live preview" : "Preview"}
+        {invoiceId && (pdfError || !showPdf) ? "Live preview" : "Preview"}
       </p>
       <Paper className="p-8 text-[13px] leading-relaxed text-ink">
         <div className="flex justify-between border-b border-border-subtle pb-5">
