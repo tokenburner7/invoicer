@@ -1,0 +1,146 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import Base, get_db
+from app.main import app
+
+engine = create_engine(
+    "sqlite://",
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@pytest.fixture(autouse=True)
+def setup_db():
+    Base.metadata.create_all(bind=engine)
+    yield
+    Base.metadata.drop_all(bind=engine)
+
+
+@pytest.fixture
+def client():
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+def _register(client: TestClient, email: str, password: str = "password123") -> str:
+    res = client.post("/api/auth/register", json={"email": email, "password": password})
+    assert res.status_code == 201
+    return res.json()["access_token"]
+
+
+def _create_client(client: TestClient, token: str, name: str = "C") -> int:
+    res = client.post(
+        "/api/clients",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": name},
+    )
+    assert res.status_code == 201
+    return res.json()["id"]
+
+
+def test_auth_and_tenant_isolation(client: TestClient):
+    token_a = _register(client, "a@test.com")
+    token_b = _register(client, "b@test.com")
+
+    client_id = _create_client(client, token_a, "Client A")
+
+    blocked = client.post(
+        "/api/invoices",
+        headers={"Authorization": f"Bearer {token_b}"},
+        json={
+            "client_id": client_id,
+            "line_items": [{"description": "Hack", "quantity": 1, "unit_price": 1}],
+        },
+    )
+    assert blocked.status_code == 404
+
+
+def test_unlimited_quotes(client: TestClient):
+    token = _register(client, "limit@test.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client_id = _create_client(client, token)
+
+    for i in range(6):
+        res = client.post(
+            "/api/invoices",
+            headers=headers,
+            json={
+                "client_id": client_id,
+                "document_type": "quote",
+                "line_items": [{"description": f"Q{i}", "quantity": 1, "unit_price": 1}],
+            },
+        )
+        assert res.status_code == 201
+
+
+def test_default_due_date(client: TestClient):
+    token = _register(client, "due@test.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client_id = _create_client(client, token)
+
+    res = client.post(
+        "/api/invoices",
+        headers=headers,
+        json={
+            "client_id": client_id,
+            "issue_date": "2026-01-15",
+            "line_items": [{"description": "Work", "quantity": 1, "unit_price": 50}],
+        },
+    )
+    assert res.status_code == 201
+    assert res.json()["due_date"] == "2026-02-14"
+
+
+def test_delete_invoice(client: TestClient):
+    token = _register(client, "delete@test.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client_id = _create_client(client, token)
+
+    invoice_id = client.post(
+        "/api/invoices",
+        headers=headers,
+        json={
+            "client_id": client_id,
+            "line_items": [{"description": "Work", "quantity": 1, "unit_price": 100}],
+        },
+    ).json()["id"]
+
+    deleted = client.delete(f"/api/invoices/{invoice_id}", headers=headers)
+    assert deleted.status_code == 204
+
+    missing = client.get(f"/api/invoices/{invoice_id}", headers=headers)
+    assert missing.status_code == 404
+
+
+def test_pdf_endpoint(client: TestClient):
+    token = _register(client, "pdf@test.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    client_id = _create_client(client, token)
+    invoice_id = client.post(
+        "/api/invoices",
+        headers=headers,
+        json={
+            "client_id": client_id,
+            "line_items": [{"description": "Work", "quantity": 1, "unit_price": 100}],
+        },
+    ).json()["id"]
+
+    pdf = client.get(f"/api/invoices/{invoice_id}/pdf", headers=headers)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content[:4] == b"%PDF"
