@@ -12,7 +12,7 @@ from app.utils.time import as_utc, utcnow
 RESET_EXPIRE_HOURS = 1
 
 
-def create_reset_token(db: Session, user: User) -> str:
+def _issue_reset_token(db: Session, user: User) -> str:
     db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).delete()
     token = secrets.token_urlsafe(32)
     db.add(
@@ -22,7 +22,6 @@ def create_reset_token(db: Session, user: User) -> str:
             expires_at=utcnow() + timedelta(hours=RESET_EXPIRE_HOURS),
         )
     )
-    db.commit()
     return token
 
 
@@ -46,13 +45,18 @@ def request_password_reset(db: Session, email: str) -> None:
     if not user:
         return
 
-    token = create_reset_token(db, user)
+    token = _issue_reset_token(db, user)
     try:
         send_reset_email(user.email, token)
+        db.commit()
     except EmailNotConfiguredError as exc:
+        db.rollback()
         raise ValueError(
             "SMTP is not configured. Set SMTP_HOST and SMTP_FROM in your environment."
         ) from exc
+    except Exception as exc:
+        db.rollback()
+        raise ValueError(f"Failed to send reset email: {exc}") from exc
 
 
 def reset_password(db: Session, token: str, new_password: str) -> None:

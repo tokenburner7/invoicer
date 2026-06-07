@@ -179,15 +179,13 @@ export default function InvoiceDetailPage() {
             e.preventDefault();
             setSending(true);
             try {
-              const result = await api.sendInvoice(invoice.id, {
-                to_email: sendEmail || undefined,
-                message: sendMessage || undefined,
-              });
-              toast.success(result.message);
-              if (invoice.status === "draft") {
-                setInvoice({ ...invoice, status: "sent" });
-              }
-              setShowSend(false);
+                const result = await api.sendInvoice(invoice.id, {
+                  to_email: sendEmail || undefined,
+                  message: sendMessage || undefined,
+                });
+                toast.success(result.message);
+                setInvoice(await api.getInvoice(invoice.id));
+                setShowSend(false);
             } catch (err) {
               toast.error(err instanceof Error ? err.message : "Failed to send");
             } finally {

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BusinessProfile, Client } from "@/lib/types";
 
 const STORAGE_KEY = "invoicer_onboarding_dismissed";
+
+function readDismissed(): boolean {
+  return localStorage.getItem(STORAGE_KEY) === "1";
+}
 
 export function OnboardingBanner({
   profile,
@@ -13,14 +17,18 @@ export function OnboardingBanner({
   profile: BusinessProfile;
   clients: Client[];
 }) {
-  const [dismissed, setDismissed] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem(STORAGE_KEY) === "1",
-  );
+  const [dismissed, setDismissed] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setDismissed(readDismissed());
+    setReady(true);
+  }, []);
 
   const needsBusiness = profile.business_name === "My Business" || !profile.email;
   const needsClient = clients.length === 0;
 
-  if (dismissed || (!needsBusiness && !needsClient)) return null;
+  if (!ready || dismissed || (!needsBusiness && !needsClient)) return null;
 
   function dismiss() {
     localStorage.setItem(STORAGE_KEY, "1");
@@ -63,11 +71,15 @@ export function OnboardingBanner({
 }
 
 export function useOnboardingVisible(profile: BusinessProfile | null, clients: Client[]) {
-  const [dismissed] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem(STORAGE_KEY) === "1",
-  );
+  const [dismissed, setDismissed] = useState(false);
+  const [ready, setReady] = useState(false);
 
-  if (!profile || dismissed) return false;
+  useEffect(() => {
+    setDismissed(readDismissed());
+    setReady(true);
+  }, []);
+
+  if (!ready || !profile || dismissed) return false;
   const needsBusiness = profile.business_name === "My Business" || !profile.email;
   const needsClient = clients.length === 0;
   return needsBusiness || needsClient;

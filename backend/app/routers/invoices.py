@@ -126,6 +126,9 @@ def _create_invoice_record(
                 ) from exc
             db.refresh(profile)
 
+    if invoice is None:
+        raise HTTPException(status_code=500, detail="Failed to create invoice")
+
     return _load_invoice(db, invoice.id, user.id)
 
 

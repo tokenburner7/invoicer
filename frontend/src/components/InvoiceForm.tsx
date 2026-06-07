@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type {
   BusinessProfile,
@@ -59,6 +59,10 @@ export function InvoiceForm({
   );
   const [saving, setSaving] = useState(false);
   const [pdfVersion, setPdfVersion] = useState(0);
+
+  useEffect(() => {
+    if (initial?.status) setStatus(initial.status);
+  }, [initial?.status]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
 
@@ -157,7 +161,7 @@ export function InvoiceForm({
           <div className="grid gap-5 sm:grid-cols-2">
             <Select
               label="Client"
-              value={clientId}
+              value={String(clientId)}
               onChange={(e) => setClientId(Number(e.target.value))}
               required
             >

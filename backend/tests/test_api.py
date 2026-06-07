@@ -264,6 +264,27 @@ def test_duplicate_invoice(client: TestClient):
 
 
 @patch("app.services.password_reset.send_email")
+def test_forgot_password_smtp_failure_rolls_back_token(mock_send, client: TestClient):
+    _register(client, "rollback@test.com")
+    mock_send.side_effect = RuntimeError("SMTP down")
+
+    res = client.post("/api/auth/forgot-password", json={"email": "rollback@test.com"})
+    assert res.status_code == 503
+
+    with patch("app.services.password_reset.send_email") as mock_retry:
+        mock_retry.return_value = None
+        retry = client.post("/api/auth/forgot-password", json={"email": "rollback@test.com"})
+        assert retry.status_code == 200
+        body = mock_retry.call_args.kwargs.get("body") or mock_retry.call_args[0][2]
+        token = body.split("token=")[1].split("\n")[0]
+        ok = client.post(
+            "/api/auth/reset-password",
+            json={"token": token, "password": "newpassword1"},
+        )
+        assert ok.status_code == 200
+
+
+@patch("app.services.password_reset.send_email")
 def test_forgot_and_reset_password(mock_send, client: TestClient):
     _register(client, "reset@test.com", "oldpassword1")
 
